@@ -61,17 +61,36 @@
         (%write-all (output-fd out) (sb-sys:sap+ sap start) n)
         (let ((buffer (output-buffer out)))
           (sb-sys:with-pinned-objects (buffer)
-            (sb-kernel:system-area-ub8-copy
-             sap start (sb-sys:vector-sap buffer) (output-fill out) n))
+            (sb-alien:alien-funcall
+             (sb-alien:extern-alien "memcpy"
+                                    (function sb-alien:void
+                                              sb-sys:system-area-pointer
+                                              sb-sys:system-area-pointer
+                                              sb-alien:unsigned-long))
+             (sb-sys:sap+ (sb-sys:vector-sap buffer) (output-fill out))
+             (sb-sys:sap+ sap start)
+             n))
           (incf (output-fill out) n)))))
+
+(declaim (inline output-byte))
+(defun output-byte (out byte)
+  "Add BYTE to OUT."
+  (when (= (output-fill out) +buffer-size+)
+    (output-flush out))
+  (setf (aref (output-buffer out) (output-fill out)) byte)
+  (incf (output-fill out)))
 
 (defun output-string (out string)
   "Add STRING, one byte for each character, to OUT."
-  (let ((octets (map '(simple-array (unsigned-byte 8) (*))
-                     (lambda (c) (logand (char-code c) 255))
-                     string)))
-    (sb-sys:with-pinned-objects (octets)
-      (output-bytes out (sb-sys:vector-sap octets) 0 (length octets)))))
+  (loop for c across string
+        do (output-byte out (logand (char-code c) 255))))
+
+(defun output-decimal (out n)
+  "Add the digits of the positive number N to OUT."
+  (declare (type (and fixnum unsigned-byte) n))
+  (when (>= n 10)
+    (output-decimal out (floor n 10)))
+  (output-byte out (+ (char-code #\0) (mod n 10))))
 
 ;;; Matching
 
@@ -120,11 +139,12 @@
     (let ((name (matcher-name matcher)))
       (when name
         (output-string out name)
-        (output-string out ":")))
+        (output-byte out (char-code #\:))))
     (when (matcher-line-numbers matcher)
-      (output-string out (format nil "~d:" (matcher-line matcher))))
+      (output-decimal out (matcher-line matcher))
+      (output-byte out (char-code #\:)))
     (output-bytes out sap start end)
-    (output-string out #.(string #\Newline))))
+    (output-byte out +newline+)))
 
 (defun %skip-to (matcher sap pos hit)
   "Return the start of the line of HIT, passing the lines from POS to it."
