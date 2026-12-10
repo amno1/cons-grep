@@ -34,6 +34,7 @@
    #:utf8-locale-p
    #:%open
    #:%fnmatch
+   #:%isatty
    #:%fdopendir
    #:%readdir
    #:%closedir

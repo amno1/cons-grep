@@ -50,6 +50,7 @@
    :word (matcher-word matcher)
    :whole (matcher-whole matcher)
    :only (matcher-only matcher)
+   :colors (matcher-colors matcher)
    :exact (matcher-exact matcher)
    :exact-registers (mapcar #'make-regexp-registers (matcher-exact matcher))
    :utf8 (matcher-utf8 matcher)

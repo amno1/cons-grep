@@ -47,7 +47,9 @@
   (word nil :type boolean)
   (whole nil :type boolean)
   (only nil :type boolean)
-  ;; the regexps that tell where the longest match is, for those three
+  ;; nil unless --color
+  (colors nil :type (or null colors))
+  ;; the regexps that tell where the longest match is, for those four
   (exact nil :type list)
   (exact-registers nil :type list)
   (utf8 t :type boolean)
@@ -77,16 +79,17 @@
 (defun make-matcher (patterns &key (dialect :bre) case-fold (utf8 t) invert
                                    line-numbers byte-offsets quiet max-count
                                    before after (text :binary)
-                                   word whole only)
+                                   word whole only colors)
   "Return a matcher that selects lines matching any of the strings PATTERNS."
   (let* ((regexps (%compile patterns dialect case-fold utf8 nil))
-         (exact (and (or word whole only)
+         (exact (and (or word whole only (and colors (not quiet)))
                      (%compile patterns dialect case-fold utf8 t))))
     (%make-matcher :regexps regexps
                    :registers (mapcar #'make-regexp-registers regexps)
                    :word (and word (not whole))
                    :whole (and whole t)
                    :only (and only t)
+                   :colors colors
                    :exact exact
                    :exact-registers (mapcar #'make-regexp-registers exact)
                    :utf8 (and utf8 t)
@@ -196,23 +199,122 @@ in the line SAP[BEG..END), or NIL."
   (or (matcher-quiet matcher)
       (and (matcher-binary matcher) (eq (matcher-text matcher) :binary))))
 
-(defun %write-line (matcher out sap start end number separator)
-  "Write the line SAP[START..END), numbered NUMBER, with SEPARATOR after the
-fields before it."
+(defun %write-head (matcher out offset number separator)
+  "Write the fields before the line, or match, at OFFSET in the buffer."
+  (declare (type fixnum offset number)
+           (type (unsigned-byte 8) separator))
+  (let ((colors (matcher-colors matcher))
+        (name (matcher-name matcher)))
+    (when name
+      (output-name out colors name)
+      (output-separator out colors separator))
+    (when (matcher-line-numbers matcher)
+      (painted (out colors colors-ln)
+        (output-decimal out number))
+      (output-separator out colors separator))
+    (when (matcher-byte-offsets matcher)
+      (painted (out colors colors-bn)
+        (output-decimal out (+ (matcher-base matcher) offset)))
+      (output-separator out colors separator))))
+
+(defun %matching-p (matcher selected)
+  "True if a line that is SELECTED, or not, has a match in it."
+  (if (matcher-invert matcher) (not selected) selected))
+
+(defun %write-matches (matcher out sap start end number separator)
+  "Write each match in the line SAP[START..END) on a line of its own."
   (declare (type fixnum start end number)
            (type (unsigned-byte 8) separator))
-  (let ((name (matcher-name matcher)))
-    (when name
-      (output-string out name)
-      (output-byte out separator)))
-  (when (matcher-line-numbers matcher)
-    (output-decimal out number)
-    (output-byte out separator))
-  (when (matcher-byte-offsets matcher)
-    (output-decimal out (+ (matcher-base matcher) start))
-    (output-byte out separator))
-  (output-bytes out sap start end)
-  (output-byte out +newline+)
+  (let* ((from start)
+         (colors (matcher-colors matcher))
+         (params (cond ((not colors) "")
+                       ((= separator (char-code #\:)) (colors-ms colors))
+                       (t (colors-mc colors)))))
+    (declare (type fixnum from))
+    (loop while (< from end)
+          do (multiple-value-bind (at to)
+                 (%next-match matcher sap start from end)
+               (unless at
+                 (return))
+               (cond ((> to at)
+                      (%write-head matcher out at number separator)
+                      (%sgr-start out colors params)
+                      (output-bytes out sap at to)
+                      (%sgr-stop out colors params)
+                      (output-byte out +newline+)
+                      (setf from to))
+                     ((< at end)
+                      (setf from (nth-value 1 (%character-at matcher sap
+                                                             at end))))
+                     (t (return)))))))
+
+(defun %paint-matches (matcher out sap start end line match)
+  "Write the line SAP[START..END) up to the end of its last match, in the
+colors LINE and MATCH.  Return where that is."
+  (declare (type fixnum start end)
+           (type simple-string line match))
+  (let ((colors (matcher-colors matcher))
+        (done start)
+        (from start))
+    (declare (type fixnum done from))
+    (loop while (< from end)
+          do (multiple-value-bind (at to)
+                 (%next-match matcher sap start from end)
+               (unless (and at (< at end))
+                 (return))
+               (cond ((> to at)
+                      (%sgr-start out colors line)
+                      (output-bytes out sap done at)
+                      (%sgr-start out colors match)
+                      (output-bytes out sap at to)
+                      (%sgr-stop out colors match)
+                      (setf done to
+                            from to))
+                     (t (setf from (nth-value 1 (%character-at matcher sap
+                                                               at end)))))))
+    done))
+
+(defun %write-colored (matcher out sap start end selected)
+  "Write the text of the line SAP[START..END) in color."
+  (declare (type fixnum start end))
+  (let* ((colors (matcher-colors matcher))
+         (swapped (and (matcher-invert matcher) (colors-rv colors)))
+         (line (if (if swapped (not selected) selected)
+                   (colors-sl colors)
+                   (colors-cx colors)))
+         (match (if selected (colors-ms colors) (colors-mc colors)))
+         ;; a carriage return before the newline is not colored
+         (limit (if (and (> end start)
+                         (= (sb-sys:sap-ref-8 sap (1- end)) 13))
+                    (1- end)
+                    end))
+         (done (if (and (plusp (length match))
+                        (%matching-p matcher selected))
+                   (%paint-matches matcher out sap start end line match)
+                   start)))
+    (declare (type colors colors)
+             (type fixnum limit done))
+    (when (and (plusp (length line)) (< done limit))
+      (%sgr-start out colors line)
+      (output-bytes out sap done limit)
+      (%sgr-stop out colors line)
+      (setf done limit))
+    (output-bytes out sap done end)))
+
+(defun %write-line (matcher out sap start end number separator)
+  "Write the line SAP[START..END), numbered NUMBER, or its matches with -o.
+SEPARATOR is a colon for a selected line."
+  (declare (type fixnum start end number)
+           (type (unsigned-byte 8) separator))
+  (let ((selected (= separator (char-code #\:))))
+    (cond ((not (matcher-only matcher))
+           (%write-head matcher out start number separator)
+           (if (matcher-colors matcher)
+               (%write-colored matcher out sap start end selected)
+               (output-bytes out sap start end))
+           (output-byte out +newline+))
+          ((%matching-p matcher selected)
+           (%write-matches matcher out sap start end number separator))))
   (setf (matcher-printed matcher) (+ (matcher-base matcher) end 1)))
 
 (defun %lines-back (matcher sap start count)
@@ -238,11 +340,10 @@ the one at START, and how many lines that is."
     (declare (type fixnum from count))
     (when (and (matcher-grouped matcher)
                (/= (+ (matcher-base matcher) from) (matcher-printed matcher)))
-      (output-string out "--")
+      (painted (out (matcher-colors matcher) colors-se)
+        (output-string out "--"))
       (output-byte out +newline+))
     (setf (matcher-grouped matcher) t)
-    (when (matcher-only matcher)
-      (return-from %write-before))
     (loop for number of-type fixnum downfrom (1- (matcher-line matcher))
             to (- (matcher-line matcher) count)
           for end = (simd-find-u8-sap-forward sap from start +newline+)
@@ -251,26 +352,6 @@ the one at START, and how many lines that is."
                              (- number (1- (matcher-line matcher))))
                           (char-code #\-))
              (setf from (1+ end)))))
-
-(defun %write-matches (matcher out sap start end)
-  "Write each match in the line SAP[START..END) on a line of its own."
-  (declare (type fixnum start end))
-  (let ((from start))
-    (declare (type fixnum from))
-    (loop while (< from end)
-          do (multiple-value-bind (at to)
-                 (%next-match matcher sap start from end)
-               (unless at
-                 (return))
-               (cond ((> to at)
-                      (%write-line matcher out sap at to (matcher-line matcher)
-                                   (char-code #\:))
-                      (setf from to))
-                     ((< at end)
-                      (setf from (nth-value 1 (%character-at matcher sap
-                                                             at end))))
-                     (t (return))))))
-  (setf (matcher-printed matcher) (+ (matcher-base matcher) end 1)))
 
 (defun %select (matcher out sap start end)
   "Count the line SAP[START..END) as selected, and write it if asked to."
@@ -284,20 +365,16 @@ the one at START, and how many lines that is."
   (unless (%muted-p matcher)
     (when (matcher-context matcher)
       (%write-before matcher out sap start))
-    (cond ((not (matcher-only matcher))
-           (%write-line matcher out sap start end (matcher-line matcher)
-                        (char-code #\:)))
-          ((not (matcher-invert matcher))
-           (%write-matches matcher out sap start end)))
-    (setf (matcher-printed matcher) (+ (matcher-base matcher) end 1)
-          (matcher-pending matcher) (matcher-after matcher))))
+    (%write-line matcher out sap start end (matcher-line matcher)
+                 (char-code #\:))
+    (setf (matcher-pending matcher) (matcher-after matcher))))
 
 (defun %trailing (matcher out sap start end)
   "Write the line SAP[START..END) if it is context after a selected one."
   (declare (type fixnum start end))
   (when (plusp (matcher-pending matcher))
     (decf (matcher-pending matcher))
-    (if (or (%muted-p matcher) (matcher-only matcher))
+    (if (%muted-p matcher)
         (setf (matcher-printed matcher) (+ (matcher-base matcher) end 1))
         (%write-line matcher out sap start end (matcher-line matcher)
                      (char-code #\-)))))

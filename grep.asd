@@ -52,6 +52,7 @@
                 :serial t
                 :components ((src "packages-api")
                              (src "output")
+                             (src "color")
                              (src "match")
                              (src "parallel")
                              (src "api")))))

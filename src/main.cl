@@ -72,6 +72,14 @@
   (or (config-quiet config) (config-count-only config)
       (not (null (config-list config)))))
 
+(defun %colors (config)
+  "The colors to write in, or nil."
+  (when (case (config-color config)
+          (:always t)
+          (:auto (let ((term (%getenv "TERM")))
+                   (and (= (%isatty 1) 1) term (string/= term "dumb")))))
+    (parse-colors (%getenv "GREP_COLORS"))))
+
 (defun %matcher (config)
   (let ((utf8 (utf8-locale-p)))
     (make-matcher (%patterns config utf8)
@@ -95,25 +103,34 @@
                   :word (config-word config)
                   :whole (config-whole-line config)
                   :only (and (config-only-matching config)
-                             (not (%silent-p config))))))
+                             (not (%silent-p config)))
+                  :colors (%colors config))))
 
-(defun %write-name (out text)
-  "Write TEXT, which has a name in it, and a newline."
-  (output-string out text)
+(defun %end-report (out)
   (output-string out (string #\Newline))
   (output-flush out))
 
+(defun %write-count (out colors name count)
+  "Write COUNT, after the file NAME unless that is nil."
+  (when name
+    (output-name out colors name)
+    (output-separator out colors (char-code #\:)))
+  (output-string out (format nil "~d" count))
+  (%end-report out))
+
 (defun %report (config matcher out name count binary)
   "Write what is said after the file NAME, in which COUNT lines were selected."
-  (cond ((config-quiet config))
-        ((config-list config)
-         (when (eq (config-list config) (if (plusp count) :with :without))
-           (%write-name out name)))
-        ((config-count-only config)
-         (%write-name out (format nil "~@[~a:~]~d"
-                                  (and (%names-p config) name) count)))
-        ((and binary (plusp (matcher-selected matcher)))
-         (diag "~a: binary file matches" name))))
+  (let ((colors (matcher-colors matcher)))
+    (cond ((config-quiet config))
+          ((config-list config)
+           (when (eq (config-list config)
+                     (if (plusp count) :with :without))
+             (output-name out colors name)
+             (%end-report out)))
+          ((config-count-only config)
+           (%write-count out colors (and (%names-p config) name) count))
+          ((and binary (plusp (matcher-selected matcher)))
+           (diag "~a: binary file matches" name)))))
 
 (defun %names-p (config)
   (case (config-names config)

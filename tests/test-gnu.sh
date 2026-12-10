@@ -170,7 +170,29 @@ for LC_ALL in C C.UTF-8; do
     done
     set +f
 
-    set +f
+    # --color
+    printf 'x abc y abcabc\r\nzz\nabc\n\nabc' > colored
+    for opts in '' '-n -b -H' '-n -C1' '-v -n -C1' '-o -b' '-o -v -C1' \
+                '-o -n -C1' '-v' '-w' '-x' '-c -H' '-l' '-L' '-m1 -A2' \
+                '-i -n'; do
+        for pattern in abc zz 'x*' '' 'a\|abc' 'c$' 'y.*' nomatch; do
+            check --color=always $opts "$pattern" colored
+        done
+    done
+    check --color=always -n line big
+    check --color=always -r abc tree
+    check --color abc colored
+    check --colour=never abc colored
+    for colors in 'ms=1:mc=2:sl=3:cx=4:fn=5:ln=6:bn=7:se=8' \
+                  'ms=1:mc=2:sl=3:cx=4:rv' 'mt=9:ne' 'ms=1:bad=;x:fn=2' \
+                  'sl=7' 'ms=:fn=:se=' 'cx=4:zz=1:ln=5' '=3:ms=4' 'ms'; do
+        export GREP_COLORS="$colors"
+        for opts in '-H -n -C1' '-v -H -n -C1' '-o -b' '-c -H'; do
+            check --color=always $opts zz colored
+            check --color=always $opts abc colored
+        done
+    done
+    unset GREP_COLORS
 
     printf 'abc abcabc abc_ x-abc.abc\nfoobar foo bar\naaa aa a\n\n' > words
     for opts in -w -x -o '-o -b' '-o -n' '-w -o' '-x -o' '-w -c' '-x -v' \

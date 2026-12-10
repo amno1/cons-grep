@@ -40,6 +40,8 @@
   (word nil :type boolean)
   (whole-line nil :type boolean)
   (only-matching nil :type boolean)
+  ;; when --color colors, or nil for never
+  (color nil :type (member nil :always :auto))
   (quiet nil :type boolean)
   (no-messages nil :type boolean)
   ;; nil, or :with or :without matches, for the names to list
@@ -81,6 +83,8 @@
     ("include" :required :include)
     ("exclude" :required :exclude)
     ("exclude-dir" :required :exclude-dir)
+    ("color" :optional :color)
+    ("colour" :optional :color)
     ("max-count" :required #\m)
     ("before-context" :required #\B)
     ("after-context" :required #\A)
@@ -111,6 +115,8 @@ With no FILE, or when FILE is -, read standard input.
       --include=GLOB        search only files that match GLOB
       --exclude=GLOB        skip files that match GLOB
       --exclude-dir=GLOB    skip directories that match GLOB
+      --color[=WHEN]        color matches, names and numbers; WHEN is
+                            always, never or auto
   -c, --count               print only a count of selected lines per FILE
   -n, --line-number         print line number with output lines
   -b, --byte-offset         print the byte offset with output lines
@@ -188,6 +194,15 @@ Exit status is 0 if any line is selected, 1 otherwise, 2 on error.
   (push (%c-bytes (string-right-trim "/" glob))
         (config-dir-filters config)))
 
+(defun %color-when (value)
+  "What --color=VALUE asks for; VALUE is nil when there is none."
+  (flet ((any (&rest words)
+           (member value words :test #'string-equal)))
+    (cond ((or (null value) (any "auto" "tty" "if-tty")) :auto)
+          ((any "always" "yes" "force") :always)
+          ((any "never" "no" "none") nil)
+          (t (usage-failure "~a: invalid color argument" value)))))
+
 (defun %apply-output-option (config key value)
   (case key
     (#\b (setf (config-byte-offsets config) t))
@@ -221,6 +236,7 @@ Exit status is 0 if any line is selected, 1 otherwise, 2 on error.
     (:include (%add-filter config t value))
     (:exclude (%add-filter config nil value))
     (:exclude-dir (%add-dir-filter config value))
+    (:color (setf (config-color config) (%color-when value)))
     (#\o (setf (config-only-matching config) t))
     (#\e (%add-patterns config (%split-lines value)))
     (#\f (%add-patterns config (%file-patterns value)))

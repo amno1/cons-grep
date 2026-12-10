@@ -53,6 +53,10 @@
    #:make-output
    #:output-flush
    #:output-string
+   #:parse-colors
+   #:output-name
+   #:output-separator
+   #:matcher-colors
    #:grep-fd))
 
 ;;; packages-api.cl ends here
