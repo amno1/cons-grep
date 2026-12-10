@@ -54,6 +54,12 @@
     (:never nil)
     (t (not (null (rest (config-files config)))))))
 
+(defun %threads ()
+  "How many threads to search with: GREP_THREADS, or one for each processor."
+  (let* ((raw (%getenv "GREP_THREADS"))
+         (n (and raw (parse-integer raw :junk-allowed t))))
+    (if (and n (plusp n)) n (ncpus))))
+
 (defun %grep-file (config matcher out file)
   "Search FILE.  Return the number of lines selected, or nil on error."
   (let* ((stdin (string= file "-"))
@@ -65,7 +71,8 @@
         (unwind-protect
              (handler-case
                  (multiple-value-bind (count binary)
-                     (grep-fd matcher out fd (and (%names-p config) name))
+                     (grep-fd matcher out fd (and (%names-p config) name)
+                              (if stdin 1 (%threads)))
                    (%report config matcher out name count binary)
                    count)
                (simple-error (e)

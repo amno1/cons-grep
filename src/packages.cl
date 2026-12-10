@@ -21,7 +21,10 @@
   (:use #:cl #:grep.api)
   (:import-from #:cons-rg
    #:invalid-regexp)
+  (:import-from #:consutils.pool
+   #:ncpus)
   (:import-from #:consutils.common
+   #:%getenv
    #:define-main
    #:*program-name*
    #:diag

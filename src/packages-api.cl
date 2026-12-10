@@ -30,10 +30,16 @@
    #:simd-find-u8-sap-backward)
   (:import-from #:consutils.common
    #:%read
+   #:%pread
+   #:with-fd-status
+   #:st-mode
+   #:st-size
    #:errno
    #:strerror)
   (:import-from #:consutils.io
    #:full-write)
+  (:import-from #:consutils.pool
+   #:run-parallel)
   (:export
    #:matcher
    #:make-matcher
