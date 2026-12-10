@@ -27,6 +27,20 @@
   (invert nil :type boolean)
   (count-only nil :type boolean)
   (line-numbers nil :type boolean)
+  (byte-offsets nil :type boolean)
+  (fixed nil :type boolean)
+  (quiet nil :type boolean)
+  (no-messages nil :type boolean)
+  ;; nil, or :with or :without matches, for the names to list
+  (list nil :type (member nil :with :without))
+  (max-count nil :type (or null fixnum))
+  (before nil :type (or null fixnum))
+  (after nil :type (or null fixnum))
+  ;; digits of -NUM
+  (digits nil :type (or null fixnum))
+  (text :binary :type (member :binary :text :without-match))
+  ;; -e or -f has given the patterns, which may be none
+  (patterns-given nil :type boolean)
   ;; :always, :never, or :several for more than one file
   (names :several :type (member :always :never :several))
   (patterns nil :type list)
@@ -40,6 +54,19 @@
     ("invert-match" #\v)
     ("count" #\c)
     ("line-number" #\n)
+    ("fixed-strings" #\F)
+    ("file" :required #\f)
+    ("byte-offset" #\b)
+    ("quiet" #\q)
+    ("silent" #\q)
+    ("no-messages" #\s)
+    ("files-with-matches" #\l)
+    ("files-without-match" #\L)
+    ("max-count" :required #\m)
+    ("before-context" :required #\B)
+    ("after-context" :required #\A)
+    ("context" :required #\C)
+    ("text" #\a)
     ("with-filename" #\H)
     ("no-filename" #\h)
     ("help" :help)
@@ -52,11 +79,25 @@ With no FILE, or when FILE is -, read standard input.
 
   -E, --extended-regexp     PATTERNS are extended regular expressions
   -G, --basic-regexp        PATTERNS are basic regular expressions
+  -F, --fixed-strings       PATTERNS are strings
   -e, --regexp=PATTERNS     use PATTERNS for matching
+  -f, --file=FILE           take PATTERNS from FILE
   -i, --ignore-case         ignore case distinctions
   -v, --invert-match        select non-matching lines
   -c, --count               print only a count of selected lines per FILE
   -n, --line-number         print line number with output lines
+  -b, --byte-offset         print the byte offset with output lines
+  -m, --max-count=NUM       stop after NUM selected lines
+  -q, --quiet, --silent     suppress all normal output
+  -s, --no-messages         suppress error messages
+  -l, --files-with-matches  print only names of FILEs with selected lines
+  -L, --files-without-match print only names of FILEs with no selected lines
+  -B, --before-context=NUM  print NUM lines of leading context
+  -A, --after-context=NUM   print NUM lines of trailing context
+  -C, --context=NUM         print NUM lines of output context
+  -NUM                      same as --context=NUM
+  -a, --text                treat a binary file as text
+  -I                        treat a binary file as not matching
   -H, --with-filename       print file name with output lines
   -h, --no-filename         suppress the file name prefix on output
       --help                display this help and exit
@@ -65,6 +106,19 @@ With no FILE, or when FILE is -, read standard input.
 Exit status is 0 if any line is selected, 1 otherwise, 2 on error.
 " stream))
 
+(defun %file-string (file)
+  "What FILE holds, one character for each byte; - is standard input."
+  (handler-case
+      (with-open-stream
+          (in (if (string= file "-")
+                  (sb-sys:make-fd-stream 0 :external-format :latin-1)
+                  (open file :external-format :latin-1)))
+        (with-output-to-string (s)
+          (loop for c = (read-char in nil)
+                while c do (write-char c s))))
+    (error ()
+      (usage-failure "~a: cannot read patterns" file))))
+
 (defun %split-lines (string)
   "The lines of STRING, each a pattern of its own."
   (loop for start = 0 then (1+ end)
@@ -72,35 +126,90 @@ Exit status is 0 if any line is selected, 1 otherwise, 2 on error.
         collect (subseq string start end)
         while end))
 
+(defun %number (value what)
+  "The number that the string VALUE writes, or an error about WHAT."
+  (let ((n (ignore-errors (parse-integer value))))
+    (unless (and n (<= n most-positive-fixnum))
+      (usage-failure "~a: invalid ~a" value what))
+    n))
+
+(defun %context (value)
+  (let ((n (%number value "context length argument")))
+    (when (minusp n)
+      (usage-failure "~a: invalid context length argument" value))
+    n))
+
+(defun %file-patterns (file)
+  "The patterns in FILE, one to a line."
+  (let* ((bytes (%file-string file))
+         (end (length bytes)))
+    (cond ((zerop end) nil)
+          (t (when (char= (char bytes (1- end)) #\Newline)
+               (decf end))
+             (%split-lines (subseq bytes 0 end))))))
+
+(defun %add-patterns (config patterns)
+  (setf (config-patterns config) (append (config-patterns config) patterns)
+        (config-patterns-given config) t))
+
+(defun %apply-output-option (config key value)
+  (case key
+    (#\b (setf (config-byte-offsets config) t))
+    (#\q (setf (config-quiet config) t))
+    (#\s (setf (config-no-messages config) t))
+    (#\l (setf (config-list config) :with))
+    (#\L (setf (config-list config) :without))
+    (#\m (let ((n (%number value "max count")))
+           (setf (config-max-count config) (if (minusp n) nil n))))
+    (#\B (setf (config-before config) (%context value)))
+    (#\A (setf (config-after config) (%context value)))
+    (#\C (setf (config-before config) (%context value)
+               (config-after config) (config-before config)))
+    (#\a (setf (config-text config) :text))
+    (#\I (setf (config-text config) :without-match))
+    ((#\0 #\1 #\2 #\3 #\4 #\5 #\6 #\7 #\8 #\9)
+     (setf (config-digits config)
+           (min most-positive-fixnum
+                (+ (* 10 (or (config-digits config) 0))
+                   (digit-char-p key)))))))
+
 (defun %apply-option (config key value)
   (case key
     (#\G (setf (config-dialect config) :bre))
     (#\E (setf (config-dialect config) :ere))
-    (#\e (setf (config-patterns config)
-               (append (config-patterns config) (%split-lines value))))
+    (#\F (setf (config-fixed config) t))
+    (#\e (%add-patterns config (%split-lines value)))
+    (#\f (%add-patterns config (%file-patterns value)))
     ((#\i #\y) (setf (config-case-fold config) t))
     (#\v (setf (config-invert config) t))
     (#\c (setf (config-count-only config) t))
     (#\n (setf (config-line-numbers config) t))
     (#\H (setf (config-names config) :always))
     (#\h (setf (config-names config) :never))
-    ((:help :version) (setf (config-action config) key))))
+    ((:help :version) (setf (config-action config) key))
+    (t (%apply-output-option config key value))))
 
 (defun parse-cli (argv)
   "Return the configuration that the arguments ARGV ask for."
   (let* ((config (make-config))
          (operands (with-cli-args (argv :long *long-options*
-                                        :short "GEe:iyvcnHh"
+                                        :short "GEFe:f:iyvcnbqslLm:B:A:C:aIHh0123456789"
                                         :fail #'usage-failure
                                         :key key
                                         :value value)
                      (t (%apply-option config key value)
                         (unless (eq (config-action config) :run)
                           (return-from parse-cli config))))))
-    (unless (config-patterns config)
+    (unless (config-patterns-given config)
       (unless operands
         (usage-failure "no pattern given"))
-      (setf (config-patterns config) (%split-lines (pop operands))))
+      (%add-patterns config (%split-lines (pop operands))))
+    (let ((digits (config-digits config)))
+      (when digits
+        (unless (config-before config)
+          (setf (config-before config) digits))
+        (unless (config-after config)
+          (setf (config-after config) digits))))
     (setf (config-files config) (or operands (list "-")))
     config))
 

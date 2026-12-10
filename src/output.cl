@@ -24,8 +24,6 @@
 
 (declaim (optimize (speed 3) (safety 1)))
 
-(declaim (optimize (speed 3) (safety 1)))
-
 (defconstant +newline+ 10)
 (defconstant +buffer-size+ (* 128 1024))
 

@@ -71,6 +71,38 @@ for LC_ALL in C C.UTF-8; do
     check '[' text
     check -E '(' text
     check
+
+    for opts in -q '-c -q' -l -L -b '-b -n' '-m 1' '-m 2 -n' '-m 0' '-c -m 1' \
+                -a -I '-l -v' '-L -v' '-m 1 -v'; do
+        check $opts abc text uni nämn
+        check $opts abc bin
+        check $opts nomatch text
+    done
+    check -l two missing nämn
+    check -s abc missing text
+    check -q abc missing text
+    check -F 'a.c' text
+    check -F 'foo.bar' text
+    check -F '[x]' text
+    check -F -i 'ABC' text uni
+    check -F -e 'a*' -e '$' -e '\' text
+    check -E -e 'a{3}' -e 'x(y)z' -e 'abc$' text
+    check -e '\(a\)\1' -e 'x\(y\)z' text
+    printf 'abc\n123\n' > patterns
+    check -f patterns text
+    check -v -f patterns text
+    check -F -f patterns -e xyz text
+    check -f /dev/null text
+    check -v -c -f /dev/null text
+    check -f missing text
+    for opts in -A1 -B1 -C1 -A0 -2 '-B3 -A1' '-n -C2' '-b -C1' '-v -C1' \
+                '-m 1 -A2' '-m 2 -C1 -n' '-c -C1' '-l -C1'; do
+        check $opts abc text
+        check $opts 'xyz\|last' text uni nämn
+        check $opts needle big
+        check $opts 'line 1[0-9]*0 ' big
+    done
+    check -C x abc text
 done
 
 echo "$passed checks passed, $failed failed"

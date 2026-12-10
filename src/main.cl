@@ -26,25 +26,88 @@
    (map '(simple-array (unsigned-byte 8) (*)) #'char-code string)
    :external-format '(:utf-8 :replacement #\?)))
 
+(defun %escape (string)
+  "A basic regexp that matches STRING and nothing else."
+  (with-output-to-string (s)
+    (loop for c across string
+          do (when (find c ".[*^$\\")
+               (write-char #\\ s))
+             (write-char c s))))
+
+(defun %joinable-p (pattern)
+  "True if PATTERN means the same as one choice among several."
+  (and (plusp (length pattern))
+       (not (loop for i from 0 below (1- (length pattern))
+                  thereis (and (char= (char pattern i) #\\)
+                               (digit-char-p (char pattern (1+ i))))))))
+
+(defun %join (patterns config utf8)
+  "PATTERNS as one regexp where that can be done, which is faster."
+  (if (and (rest patterns) (every #'%joinable-p patterns))
+      (progn
+        ;; each has to be a regexp on its own
+        (dolist (pattern patterns)
+          (compile-regexp pattern :dialect (%dialect config) :utf8 utf8))
+        (list (format nil (if (eq (%dialect config) :ere)
+                              "~{~a~^|~}"
+                              "~{~a~^\\|~}")
+                      patterns)))
+      patterns))
+
+(defun %dialect (config)
+  (if (config-fixed config) :bre (config-dialect config)))
+
+(defun %patterns (config utf8)
+  "The patterns of CONFIG, as the regexps are to be compiled from."
+  (let ((patterns (if utf8
+                      (mapcar #'%decode (config-patterns config))
+                      (config-patterns config))))
+    (%join (if (config-fixed config)
+               (mapcar #'%escape patterns)
+               patterns)
+           config utf8)))
+
+(defun %silent-p (config)
+  "True if no lines are written."
+  (or (config-quiet config) (config-count-only config)
+      (not (null (config-list config)))))
+
 (defun %matcher (config)
   (let ((utf8 (utf8-locale-p)))
-    (make-matcher (if utf8
-                      (mapcar #'%decode (config-patterns config))
-                      (config-patterns config))
-                  :dialect (config-dialect config)
+    (make-matcher (%patterns config utf8)
+                  :dialect (%dialect config)
                   :case-fold (config-case-fold config)
                   :utf8 utf8
                   :invert (config-invert config)
-                  :count-only (config-count-only config)
-                  :line-numbers (config-line-numbers config))))
+                  :line-numbers (config-line-numbers config)
+                  :byte-offsets (config-byte-offsets config)
+                  :quiet (%silent-p config)
+                  ;; one selected line settles it for -q, -l and -L
+                  :max-count (if (or (config-quiet config)
+                                     (config-list config))
+                                 (min 1 (or (config-max-count config) 1))
+                                 (config-max-count config))
+                  :before (unless (%silent-p config)
+                            (config-before config))
+                  :after (unless (%silent-p config)
+                           (config-after config))
+                  :text (config-text config))))
+
+(defun %write-name (out text)
+  "Write TEXT, which has a name in it, and a newline."
+  (output-string out text)
+  (output-string out (string #\Newline))
+  (output-flush out))
 
 (defun %report (config matcher out name count binary)
   "Write what is said after the file NAME, in which COUNT lines were selected."
-  (cond ((config-count-only config)
-         (let ((line (format nil "~@[~a:~]~d~%"
-                             (and (%names-p config) name) count)))
-           (output-string out line)
-           (output-flush out)))
+  (cond ((config-quiet config))
+        ((config-list config)
+         (when (eq (config-list config) (if (plusp count) :with :without))
+           (%write-name out name)))
+        ((config-count-only config)
+         (%write-name out (format nil "~@[~a:~]~d"
+                                  (and (%names-p config) name) count)))
         ((and binary (plusp (matcher-selected matcher)))
          (diag "~a: binary file matches" name))))
 
@@ -60,34 +123,46 @@
          (n (and raw (parse-integer raw :junk-allowed t))))
     (if (and n (plusp n)) n (ncpus))))
 
+(defun %complain (config name what)
+  "Report WHAT went wrong with NAME, unless told not to."
+  (unless (config-no-messages config)
+    (diag "~a: ~a" name what)))
+
+(defun %grep-open (config matcher out file fd)
+  "Search FD, which is FILE.  Return the lines selected, or nil on error."
+  (let* ((stdin (string= file "-"))
+         (name (if stdin "(standard input)" file)))
+    (handler-case
+        (multiple-value-bind (count binary)
+            (grep-fd matcher out fd (and (%names-p config) name)
+                     (if stdin 1 (%threads)))
+          (%report config matcher out name count binary)
+          count)
+      (simple-error (e)
+        (%complain config name e)
+        (when (config-count-only config)
+          (%report config matcher out name 0 nil))
+        nil))))
+
 (defun %grep-file (config matcher out file)
   "Search FILE.  Return the number of lines selected, or nil on error."
-  (let* ((stdin (string= file "-"))
-         (name (if stdin "(standard input)" file))
-         (fd (if stdin 0 (%open file sb-posix:o-rdonly 0))))
-    (if (< fd 0)
-        (progn (diag "~a: ~a" file (strerror (errno)))
-               nil)
-        (unwind-protect
-             (handler-case
-                 (multiple-value-bind (count binary)
-                     (grep-fd matcher out fd (and (%names-p config) name)
-                              (if stdin 1 (%threads)))
-                   (%report config matcher out name count binary)
-                   count)
-               (simple-error (e)
-                 (diag "~a: ~a" name e)
-                 (when (config-count-only config)
-                   (%report config matcher out name 0 nil))
-                 nil))
-          (unless stdin
-            (%close fd))))))
+  (if (string= file "-")
+      (%grep-open config matcher out file 0)
+      (let ((fd (%open file sb-posix:o-rdonly 0)))
+        (if (< fd 0)
+            (progn (%complain config file (strerror (errno)))
+                   nil)
+            (unwind-protect (%grep-open config matcher out file fd)
+              (%close fd))))))
+
+(defun %nothing-p (config)
+  "True if no line can be selected, whatever is in the files."
+  (and (config-invert config)
+       (member "" (config-patterns config) :test #'string=)))
 
 (defun %run (config)
   "Search the files of CONFIG; return the exit status."
-  (when (and (config-invert config)
-             (member "" (config-patterns config) :test #'string=))
-    ;; no line can be selected
+  (when (or (%nothing-p config) (eql (config-max-count config) 0))
     (return-from %run 1))
   (let ((matcher (%matcher config))
         (out (make-output))
@@ -96,7 +171,10 @@
     (dolist (file (config-files config))
       (let ((count (%grep-file config matcher out file)))
         (cond ((null count) (setf failed t))
-              ((plusp count) (setf selected t)))))
+              ((plusp count)
+               (setf selected t)
+               (when (config-quiet config)
+                 (return-from %run 0))))))
     (cond (failed 2)
           (selected 0)
           (t 1))))

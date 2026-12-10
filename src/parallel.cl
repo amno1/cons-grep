@@ -46,7 +46,9 @@
    :registers (mapcar #'make-regexp-registers (matcher-regexps matcher))
    :invert (matcher-invert matcher)
    :plain (matcher-plain matcher)
-   :count-only (matcher-count-only matcher)
+   :quiet (matcher-quiet matcher)
+   :text (matcher-text matcher)
+   :byte-offsets (matcher-byte-offsets matcher)
    :line-numbers (matcher-line-numbers matcher)))
 
 (defun %large-file-size (fd)
@@ -157,10 +159,10 @@ the file is read."
         (loop with start of-type fixnum = 0
               while (< start end)
               do (let ((stop (%step-end sap start end)))
-                   (when (>= (simd-find-u8-sap-forward sap start stop 0) 0)
-                     (setf (matcher-binary matcher) t))
+                   (%check-nul matcher sap start stop)
+                   (setf (matcher-base matcher) (+ (part-offset part) start))
                    (%scan-lines matcher (part-out part)
-                                (sb-sys:sap+ sap start) (- stop start))
+                                (sb-sys:sap+ sap start) 0 (- stop start))
                    (setf start stop)))))))
 
 (defun %write-part (matcher out part)

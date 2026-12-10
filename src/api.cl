@@ -37,54 +37,99 @@
             ((/= (errno) sb-posix:eintr)
              (error "~a" (strerror (errno))))))))
 
-(defun %consume (matcher out buffer fill eofp)
-  "Match the whole lines in the first FILL bytes of BUFFER, all of them at EOFP.
-Return the number of bytes left, moved to the front."
+(defun %check-nul (matcher sap start end)
+  "Note a NUL byte in SAP[START..END), which makes the file binary.
+
+In a binary file a NUL ends a line too, as in GNU grep."
+  (declare (type sb-sys:system-area-pointer sap)
+           (type fixnum start end))
+  (when (not (eq (matcher-text matcher) :text))
+    (let ((nul (simd-find-u8-sap-forward sap start end 0)))
+      (declare (type fixnum nul))
+      (when (>= nul 0)
+        (setf (matcher-binary matcher) t)
+        (if (eq (matcher-text matcher) :without-match)
+            (setf (matcher-selected matcher) 0
+                  (matcher-done matcher) t)
+            (loop for i of-type fixnum from nul below end
+                  when (zerop (sb-sys:sap-ref-8 sap i))
+                    do (setf (sb-sys:sap-ref-8 sap i) +newline+)))))))
+
+(defun %consume (matcher out buffer start fill eofp)
+  "Match the whole lines of BUFFER from START to FILL, all of them at EOFP.
+
+The lines kept for context, and what is left of a line, are moved to the front.
+Return where the next lines will start, and how much of BUFFER is in use."
   (declare (type ub8-vector buffer)
-           (type fixnum fill))
+           (type fixnum start fill))
   (sb-sys:with-pinned-objects (buffer)
     (let* ((sap (sb-sys:vector-sap buffer))
            (last (if eofp
                      (1- fill)
-                     (simd-find-u8-sap-backward sap 0 fill +newline+)))
-           (end (1+ last)))
+                     (simd-find-u8-sap-backward sap start fill +newline+)))
+           (end (if (< last 0) start (1+ last))))
       (declare (type fixnum last end))
-      (when (>= (simd-find-u8-sap-forward sap 0 end 0) 0)
-        (setf (matcher-binary matcher) t))
-      (%scan-lines matcher out sap end)
-      (replace buffer buffer :start2 end :end2 fill)
-      (- fill end))))
+      (%check-nul matcher sap start end)
+      (%scan-lines matcher out sap start end)
+      (let ((keep (if (plusp (matcher-before matcher))
+                      (%lines-back matcher sap end (matcher-before matcher))
+                      end)))
+        (declare (type fixnum keep))
+        (replace buffer buffer :start2 keep :end2 fill)
+        (incf (matcher-base matcher) keep)
+        (values (- end keep) (- fill keep))))))
+
+(defun %start-file (matcher name)
+  "Make MATCHER ready for a new file, called NAME in what is written."
+  (setf (matcher-name matcher) name
+        (matcher-line matcher) 1
+        (matcher-selected matcher) 0
+        (matcher-binary matcher) nil
+        (matcher-base matcher) 0
+        (matcher-printed matcher) -1
+        (matcher-pending matcher) 0
+        (matcher-done matcher) (zerop (matcher-max-count matcher))))
+
+(defun %splittable-p (matcher)
+  "True if the blocks of a file can be searched apart."
+  (and (not (matcher-context matcher))
+       (= (matcher-max-count matcher) most-positive-fixnum)
+       (not (eq (matcher-text matcher) :without-match))))
+
+(defun %grep-stream (matcher out fd)
+  "Select the lines of FD as they are read."
+  (let ((buffer (make-array +buffer-size+ :element-type '(unsigned-byte 8)))
+        (start 0)
+        (fill 0))
+    (declare (type ub8-vector buffer)
+             (type fixnum start fill))
+    (loop until (and (matcher-done matcher)
+                     (zerop (matcher-pending matcher)))
+          do (when (= fill (length buffer))
+               ;; a line longer than the buffer
+               (setf buffer (replace (make-array
+                                      (* 2 fill)
+                                      :element-type '(unsigned-byte 8))
+                                     buffer)))
+             (let ((n (%read-into fd buffer fill)))
+               (incf fill n)
+               (multiple-value-setq (start fill)
+                 (%consume matcher out buffer start fill (zerop n)))
+               (output-flush out)
+               (when (zerop n)
+                 (return))))))
 
 (defun grep-fd (matcher out fd &optional name (threads 1))
   "Select the lines read from FD, writing them to OUT with NAME before each.
 
 THREADS is how many may search a large regular file.  Return the number of
 lines selected, and true if the data held a NUL byte."
-  (setf (matcher-name matcher) name
-        (matcher-line matcher) 1
-        (matcher-selected matcher) 0
-        (matcher-binary matcher) nil)
-  (let ((size (and (> threads 1) (%large-file-size fd))))
-    (when size
-      (%grep-parallel matcher out fd size threads)
-      (return-from grep-fd
-        (values (matcher-selected matcher) (matcher-binary matcher)))))
-  (let ((buffer (make-array +buffer-size+ :element-type '(unsigned-byte 8)))
-        (fill 0))
-    (declare (type ub8-vector buffer)
-             (type fixnum fill))
-    (loop
-      (when (= fill (length buffer))
-        ;; a line longer than the buffer
-        (setf buffer (replace (make-array (* 2 fill)
-                                          :element-type '(unsigned-byte 8))
-                              buffer)))
-      (let ((n (%read-into fd buffer fill)))
-        (incf fill n)
-        (setf fill (%consume matcher out buffer fill (zerop n)))
-        (output-flush out)
-        (when (zerop n)
-          (return))))
-    (values (matcher-selected matcher) (matcher-binary matcher))))
+  (%start-file matcher name)
+  (let ((size (and (> threads 1) (%splittable-p matcher)
+                   (%large-file-size fd))))
+    (if size
+        (%grep-parallel matcher out fd size threads)
+        (%grep-stream matcher out fd)))
+  (values (matcher-selected matcher) (matcher-binary matcher)))
 
 ;;; api.cl ends here

@@ -20,6 +20,7 @@
   (:nicknames #:grep)
   (:use #:cl #:grep.api)
   (:import-from #:cons-rg
+   #:compile-regexp
    #:invalid-regexp)
   (:import-from #:consutils.pool
    #:ncpus)
