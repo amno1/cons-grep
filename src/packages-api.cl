@@ -58,6 +58,10 @@
    #:output-name
    #:output-separator
    #:matcher-colors
-   #:grep-fd))
+   #:grep-fd
+   #:clone-matcher
+   #:large-file-p
+   #:output-send
+   #:output-size))
 
 ;;; packages-api.cl ends here

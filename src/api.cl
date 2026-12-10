@@ -103,6 +103,10 @@ not collected into one line."
        (= (matcher-max-count matcher) most-positive-fixnum)
        (not (eq (matcher-text matcher) :without-match))))
 
+(defun large-file-p (matcher fd)
+  "True if FD is a file that several threads should search."
+  (and (%splittable-p matcher) (%large-file-size fd) t))
+
 (defun %grep-stream (matcher out fd)
   "Select the lines of FD as they are read."
   (let ((buffer (or (matcher-buffer matcher)

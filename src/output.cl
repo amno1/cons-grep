@@ -41,13 +41,21 @@
     (when err
       (error "write error: ~a" (strerror err)))))
 
-(defun output-flush (out)
-  "Write what OUT holds."
+(defun output-send (out fd)
+  "Write what OUT holds to FD."
   (let ((buffer (output-buffer out)))
     (sb-sys:with-pinned-objects (buffer)
-      (%write-all (output-fd out) (sb-sys:vector-sap buffer)
-                  (output-fill out))))
+      (%write-all fd (sb-sys:vector-sap buffer) (output-fill out))))
   (setf (output-fill out) 0))
+
+(defun output-flush (out)
+  "Write what OUT holds, unless it is one that keeps it."
+  (when (>= (output-fd out) 0)
+    (output-send out (output-fd out))))
+
+(defun output-size (out)
+  "How many bytes OUT has room for."
+  (length (output-buffer out)))
 
 (defun %make-room (out n)
   "Make room in OUT for N more bytes, by writing it out or by growing it."

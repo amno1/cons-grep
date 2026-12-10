@@ -23,7 +23,8 @@
    #:compile-regexp
    #:invalid-regexp)
   (:import-from #:consutils.pool
-   #:ncpus)
+   #:ncpus
+   #:run-parallel)
   (:import-from #:consutils.common
    #:%getenv
    #:define-main

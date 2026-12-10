@@ -130,25 +130,51 @@
           ((config-count-only config)
            (%write-count out colors (and (%names-p config) name) count))
           ((and binary (plusp (matcher-selected matcher)))
-           (diag "~a: binary file matches" name)))))
+           (%say (format nil "~a: binary file matches" name))))))
+
+(defvar *walking* nil
+  "True while the file searched was found in a directory.")
+
+(defvar *job* nil
+  "The job that what is said belongs to, when files are searched at once.")
+
+(defvar *say* nil
+  "Takes what is to be said, if it cannot be written at once.")
+
+(defun %say (text)
+  (cond (*job* (push text (job-messages *job*)))
+        (*say* (funcall *say* text))
+        (t (diag "~a" text))))
 
 (defun %names-p (config)
   (case (config-names config)
     (:always t)
     (:never nil)
-    (t (or (config-walking config)
+    (t (or *walking*
            (not (null (rest (config-files config))))))))
 
-(defun %threads ()
-  "How many threads to search with: GREP_THREADS, or one for each processor."
+(defconstant +file-threads+ 8
+  "How many files are searched at once, unless GREP_THREADS says.  More gain
+nothing, and cost memory and time in the kernel.")
+
+(defun %asked-threads ()
+  "The number GREP_THREADS gives, or nil."
   (let* ((raw (%getenv "GREP_THREADS"))
          (n (and raw (parse-integer raw :junk-allowed t))))
-    (if (and n (plusp n)) n (ncpus))))
+    (and n (plusp n) n)))
+
+(defun %threads ()
+  "How many threads may search one large file."
+  (or (%asked-threads) (ncpus)))
+
+(defun %file-threads ()
+  "How many files to search at once."
+  (or (%asked-threads) (min +file-threads+ (ncpus))))
 
 (defun %complain (config name what)
   "Report WHAT went wrong with NAME, unless told not to."
   (unless (config-no-messages config)
-    (diag "~a: ~a" name what)))
+    (%say (format nil "~a: ~a" name what))))
 
 (defun %grep-open (config matcher out file fd)
   "Search FD, which is FILE.  Return the lines selected, or nil on error."
@@ -157,7 +183,7 @@
     (handler-case
         (multiple-value-bind (count binary)
             (grep-fd matcher out fd (and (%names-p config) name)
-                     (if stdin 1 (%threads)))
+                     (if stdin 1 (config-threads config)))
           (%report config matcher out name count binary)
           count)
       (simple-error (e)
@@ -165,6 +191,13 @@
         (when (config-count-only config)
           (%report config matcher out name 0 nil))
         nil))))
+
+(defun %search-open (config matcher out file fd)
+  "As %GREP-OPEN, but a worker leaves a large file for the writer."
+  (if (and *job* (large-file-p matcher fd))
+      (progn (setf (job-large *job*) t)
+             nil)
+      (%grep-open config matcher out file fd)))
 
 (defun %grep-file (config matcher out file)
   "Search FILE.  Return the number of lines selected, or nil on error."
@@ -174,7 +207,7 @@
         (if (< fd 0)
             (progn (%complain config file (strerror (errno)))
                    nil)
-            (unwind-protect (%grep-open config matcher out file fd)
+            (unwind-protect (%search-open config matcher out file fd)
               (%close fd))))))
 
 (defun %skipped-operand-p (config operand)
@@ -186,8 +219,9 @@
          (:directory (%skipped-dir-p config (%suffixes operand)))
          ((:file :other) (%skipped-p config (%suffixes operand))))))
 
-(defun %grep-operand (config matcher out operand record)
-  "Search OPERAND, or the files under it, giving RECORD each result.
+(defun %grep-operand (config operand search fail)
+  "Call SEARCH on OPERAND, or on the files under it, and FAIL if some of
+those could not be found.
 
 OPERAND is NIL for the current directory, whose name is not written."
   (cond ((%skipped-operand-p config operand))
@@ -195,15 +229,75 @@ OPERAND is NIL for the current directory, whose name is not written."
               (or (null operand)
                   (and (string/= operand "-")
                        (eq (%kind operand t) :directory))))
-         (setf (config-walking config) t)
-         (unless (%walk config operand
-                        (list (nth-value 1 (%kind (or operand ".") t)))
-                        (lambda (path)
-                          (funcall record
-                                   (%grep-file config matcher out path))))
-           (funcall record nil))
-         (setf (config-walking config) nil))
-        (t (funcall record (%grep-file config matcher out operand)))))
+         (let ((*walking* t))
+           (unless (%walk config operand
+                          (list (nth-value 1 (%kind (or operand ".") t)))
+                          search)
+             (funcall fail))))
+        (t (funcall search operand))))
+
+(defun %search-operands (config search fail)
+  (dolist (operand (config-files config))
+    (%grep-operand config operand search fail)))
+
+(defun %perform (config job matcher)
+  "Search the file of JOB, if it has one."
+  (when (eq (job-kind job) :file)
+    (let ((*job* job)
+          (*walking* (job-walking job)))
+      (handler-case
+          (setf (job-count job)
+                (%grep-file config matcher (job-out job) (job-path job)))
+        (serious-condition (e)
+          (%say (format nil "~a: ~a" (job-path job) e)))))))
+
+(defun %emit (config job matcher out record)
+  "Write what JOB found, and give RECORD its result."
+  (output-send (job-out job) 1)
+  (dolist (text (reverse (job-messages job)))
+    (diag "~a" text))
+  (cond ((job-large job)
+         (let ((*walking* (job-walking job)))
+           (funcall record
+                    (%grep-file config matcher out (job-path job)))))
+        ((eq (job-kind job) :file)
+         (funcall record (job-count job)))
+        ((eq (job-kind job) :failure)
+         (funcall record nil))))
+
+(defun %search-at-once (config matcher out record)
+  "Search the files of CONFIG in several threads."
+  (%run-queue
+   (%file-threads)
+   (lambda (ring)
+     (let ((*say* (lambda (text) (%put ring :message :message text))))
+       (%search-operands
+        config
+        (lambda (path)
+          (%put ring :file :path path :walking *walking*)
+          t)
+        (lambda () (%put ring :failure)))))
+   (lambda () (clone-matcher matcher))
+   (lambda (job state) (%perform config job state))
+   (lambda (job state) (%emit config job state out record))))
+
+(defun %search-in-turn (config matcher out record)
+  "Search the files of CONFIG one after another."
+  (%search-operands
+   config
+   (lambda (path) (funcall record (%grep-file config matcher out path)))
+   (lambda () (funcall record nil))))
+
+(defun %at-once-p (config)
+  "True if the files of CONFIG can be searched apart from each other."
+  (let ((files (config-files config)))
+    (and (> (config-threads config) 1)
+         (not (config-quiet config))
+         ;; context is separated from what an earlier file had
+         (not (or (config-before config) (config-after config)))
+         (or (config-recurse config) (rest files))
+         ;; standard input has only one reader
+         (not (member "-" files :test #'equal)))))
 
 (defun %nothing-p (config)
   "True if no line can be selected, whatever is in the files."
@@ -216,6 +310,7 @@ OPERAND is NIL for the current directory, whose name is not written."
   "Search the files of CONFIG; return the exit status."
   (when (or (%nothing-p config) (eql (config-max-count config) 0))
     (return-from %run 1))
+  (setf (config-threads config) (%threads))
   (let* ((matcher (%matcher config))
          (out (make-output))
          (selected nil)
@@ -228,8 +323,9 @@ OPERAND is NIL for the current directory, whose name is not written."
                             (return-from %run 0))))
                    ;; whether the file could be searched
                    (and count t))))
-    (dolist (operand (config-files config))
-      (%grep-operand config matcher out operand record))
+    (if (%at-once-p config)
+        (%search-at-once config matcher out record)
+        (%search-in-turn config matcher out record))
     (cond (failed 2)
           (selected 0)
           (t 1))))

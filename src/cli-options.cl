@@ -35,8 +35,8 @@
   (filters nil :type list)
   ;; --exclude-dir, as glob octets
   (dir-filters nil :type list)
-  ;; the files being searched were found in a directory
-  (walking nil :type boolean)
+  ;; how many threads may search
+  (threads 1 :type fixnum)
   (word nil :type boolean)
   (whole-line nil :type boolean)
   (only-matching nil :type boolean)
