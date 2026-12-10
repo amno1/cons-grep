@@ -219,7 +219,7 @@
   (let ((length (loop for i from 0
                       until (zerop (sb-sys:sap-ref-8 entry (+ +dirent-name+ i)))
                       finally (return i))))
-    (let ((name (make-string length :element-type 'base-char)))
+    (let ((name (make-string length)))
       (dotimes (i length name)
         (setf (char name i)
               (code-char (sb-sys:sap-ref-8 entry (+ +dirent-name+ i))))))))
@@ -269,8 +269,9 @@ apart from other files.  NIL if there is no status."
         (t (%kind path follow))))
 
 (defun %c-bytes (string)
-  "STRING as a C string."
-  (sb-ext:string-to-octets string :null-terminate t))
+  "STRING, which has one character for each byte, as a C string."
+  (sb-ext:string-to-octets string :external-format :latin-1
+                                  :null-terminate t))
 
 (defun %glob-matches-p (glob name)
   "True if the file name pattern GLOB matches NAME; both are C strings."

@@ -170,6 +170,14 @@ for LC_ALL in C C.UTF-8; do
     done
     set +f
 
+    # names that are not ASCII, found by -r
+    mkdir -p names/ö
+    printf 'abc\n' > names/nämn
+    printf 'abc\n' > names/ö/f
+    check -r abc names
+    check -r '--include=n*' abc names
+    check -r '--exclude-dir=ö' abc names
+
     # --color
     printf 'x abc y abcabc\r\nzz\nabc\n\nabc' > colored
     for opts in '' '-n -b -H' '-n -C1' '-v -n -C1' '-o -b' '-o -v -C1' \
