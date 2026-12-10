@@ -85,7 +85,7 @@
   "A line longer than this is shown to the DFA before it is matched, as
 backtracking can take the square of its length.")
 
-(defun %dfa-use (regexps invert use)
+(defun %dfa-use (regexps use)
   "Return a DFA for REGEXPS, or nil, whether it is to scan, and whether that is
 to be found out by trying.  USE is nil for no DFA, :SCAN to scan with it
 whenever one can, else :AUTO."
@@ -93,9 +93,8 @@ whenever one can, else :AUTO."
              (not (plain-string-p (first regexps)))
              (or (eq use :scan) (regexp-repeats-p (first regexps))))
     (values (make-line-dfa (first regexps))
-            ;; what -v selects is not looked for
-            (and (not invert) (eq use :scan))
-            (and (not invert) (eq use :auto)))))
+            (eq use :scan)
+            (eq use :auto))))
 
 (defun %suffix-use (regexp)
   "Return a check that reads back from the end of a match of REGEXP, if it
@@ -122,7 +121,7 @@ repeats something and so may be costly to try at every position."
       (%matcher-without-dfa patterns dialect case-fold utf8 invert
                             line-numbers byte-offsets quiet max-count
                             before after text word whole only colors)
-    (multiple-value-bind (machine scan try) (%dfa-use regexps invert dfa)
+    (multiple-value-bind (machine scan try) (%dfa-use regexps dfa)
       (when machine
         (setf (matcher-dfa matcher) machine
               (matcher-scan matcher) (and scan t)
@@ -239,28 +238,37 @@ in the line SAP[BEG..END), or NIL."
                        stop to))))
     (values start stop)))
 
-(defun %ruled-out-p (matcher sap start end)
-  "True if the DFA, without having scanned for it, says that the line
-SAP[START..END) cannot match."
+(defun %dfa-verdict (matcher sap start end)
+  "Show the DFA, if it does not scan, the long line SAP[START..END).  Return
+:NO if it cannot match, :YES if it does, or nil if that is not known."
   (declare (type fixnum start end))
   (let ((dfa (matcher-dfa matcher)))
     (when (and dfa
                (not (matcher-scan matcher))
                (> (- end start) +long-line+))
       (let ((found (dfa-search dfa sap start end)))
-        ;; it gave up, and would again
-        (unless found
-          (setf (matcher-dfa matcher) nil))
-        (eql found end)))))
+        (cond ((not found)
+               ;; it gave up, and would again
+               (setf (matcher-dfa matcher) nil))
+              ((= (the fixnum found) end) :no)
+              ((dfa-certain-p dfa sap start end) :yes))))))
 
-(defun %line-matches-p (matcher sap start end)
-  (and (let ((suffix (matcher-suffix matcher)))
-         (or (not suffix) (suffix-may-match-p suffix sap start end)))
-       (not (%ruled-out-p matcher sap start end))
-       (loop for regexp in (matcher-regexps matcher)
-             for registers in (matcher-registers matcher)
-               thereis (search-sap regexp sap start end start end end
-                                   registers))
+(defun %found-by-engine-p (matcher sap start end)
+  (loop for regexp in (matcher-regexps matcher)
+        for registers in (matcher-registers matcher)
+          thereis (search-sap regexp sap start end start end end registers)))
+
+(defun %line-matches-p (matcher sap start end found)
+  "True if the line SAP[START..END) matches.  FOUND is true if the DFA has
+already made certain that some regexp matches in it."
+  (and (or found
+           (let ((suffix (matcher-suffix matcher)))
+             (and (or (not suffix)
+                      (suffix-may-match-p suffix sap start end))
+                  (case (%dfa-verdict matcher sap start end)
+                    (:yes t)
+                    (:no nil)
+                    (t (%found-by-engine-p matcher sap start end))))))
        (or (not (or (matcher-word matcher) (matcher-whole matcher)))
            (and (%next-match matcher sap start start end) t))))
 
@@ -479,9 +487,16 @@ comes next, END if none does, or -1 if that cannot be told."
   "True if the line SAP[POS..STOP) is to be selected.  ONLY is the regexp
 that may match next at HIT, or nil; HIT is END if it matches nowhere."
   (declare (type fixnum pos stop hit end))
-  (let ((found (cond ((and only (or (> hit stop) (= hit end))) nil)
-                     ((and only (matcher-plain matcher)) t)
-                     (t (%line-matches-p matcher sap pos stop)))))
+  (let ((found
+          (cond ((and only (or (> hit stop) (= hit end))) nil)
+                ((and only (matcher-plain matcher)) t)
+                (t (%line-matches-p
+                    matcher sap pos stop
+                    ;; HIT is where the DFA, which scans, found a match
+                    (and only
+                         (matcher-scan matcher)
+                         (dfa-certain-p (matcher-dfa matcher)
+                                        sap pos stop)))))))
     (if (matcher-invert matcher) (not found) found)))
 
 (defun %count-lines (matcher sap start end)
