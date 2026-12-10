@@ -302,6 +302,15 @@ when the first filter is an --include."
               do (setf skipped (not include))))
     skipped))
 
+(defun %skipped-dir-p (config names)
+  "True if the directory known by NAMES is one to leave out."
+  (let ((globs (config-dir-filters config)))
+    (when globs
+      (loop for name in names
+            for bytes = (%c-bytes name)
+              thereis (loop for glob in globs
+                              thereis (%glob-matches-p glob bytes))))))
+
 (defun %walk (config directory seen visit)
   "Call VISIT on each file under DIRECTORY, NIL being the current one.
 
@@ -317,9 +326,9 @@ if something could not be read."
             for path = (%child directory name)
             do (multiple-value-bind (kind identity)
                    (%entry-kind path type follow)
-                 ;; the filters are for files, not directories
-                 (case (if (and (not (eq kind :directory))
-                                (%skipped-p config (list name)))
+                 (case (if (if (eq kind :directory)
+                               (%skipped-dir-p config (list name))
+                               (%skipped-p config (list name)))
                            :skipped
                            kind)
                    (:file (unless (funcall visit path)

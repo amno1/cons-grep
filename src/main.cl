@@ -162,31 +162,31 @@
 
 (defun %skipped-operand-p (config operand)
   "True if the filters leave out OPERAND, named on the command line."
-  (and (config-filters config)
+  (and (or (config-filters config) (config-dir-filters config))
        operand
        (string/= operand "-")
-       (member (%kind operand t) '(:file :other))
-       (%skipped-p config (%suffixes operand))))
+       (case (%kind operand t)
+         (:directory (%skipped-dir-p config (%suffixes operand)))
+         ((:file :other) (%skipped-p config (%suffixes operand))))))
 
 (defun %grep-operand (config matcher out operand record)
   "Search OPERAND, or the files under it, giving RECORD each result.
 
 OPERAND is NIL for the current directory, whose name is not written."
-  (if (and (config-recurse config)
-           (or (null operand)
-               (and (string/= operand "-")
-                    (eq (%kind operand t) :directory))))
-      (progn
-        (setf (config-walking config) t)
-        (unless (%walk config operand
-                       (list (nth-value 1 (%kind (or operand ".") t)))
-                       (lambda (path)
-                         (funcall record
-                                  (%grep-file config matcher out path))))
-          (funcall record nil))
-        (setf (config-walking config) nil))
-      (unless (%skipped-operand-p config operand)
-        (funcall record (%grep-file config matcher out operand)))))
+  (cond ((%skipped-operand-p config operand))
+        ((and (config-recurse config)
+              (or (null operand)
+                  (and (string/= operand "-")
+                       (eq (%kind operand t) :directory))))
+         (setf (config-walking config) t)
+         (unless (%walk config operand
+                        (list (nth-value 1 (%kind (or operand ".") t)))
+                        (lambda (path)
+                          (funcall record
+                                   (%grep-file config matcher out path))))
+           (funcall record nil))
+         (setf (config-walking config) nil))
+        (t (funcall record (%grep-file config matcher out operand)))))
 
 (defun %nothing-p (config)
   "True if no line can be selected, whatever is in the files."

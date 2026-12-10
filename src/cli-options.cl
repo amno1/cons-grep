@@ -33,6 +33,8 @@
   (recurse nil :type (member nil :plain :follow))
   ;; --include and --exclude, as given: (include-p . glob octets)
   (filters nil :type list)
+  ;; --exclude-dir, as glob octets
+  (dir-filters nil :type list)
   ;; the files being searched were found in a directory
   (walking nil :type boolean)
   (word nil :type boolean)
@@ -78,6 +80,7 @@
     ("files-without-match" #\L)
     ("include" :required :include)
     ("exclude" :required :exclude)
+    ("exclude-dir" :required :exclude-dir)
     ("max-count" :required #\m)
     ("before-context" :required #\B)
     ("after-context" :required #\A)
@@ -107,6 +110,7 @@ With no FILE, or when FILE is -, read standard input.
   -R, --dereference-recursive  likewise, following all symbolic links
       --include=GLOB        search only files that match GLOB
       --exclude=GLOB        skip files that match GLOB
+      --exclude-dir=GLOB    skip directories that match GLOB
   -c, --count               print only a count of selected lines per FILE
   -n, --line-number         print line number with output lines
   -b, --byte-offset         print the byte offset with output lines
@@ -180,6 +184,10 @@ Exit status is 0 if any line is selected, 1 otherwise, 2 on error.
         (append (config-filters config)
                 (list (cons include (%c-bytes glob))))))
 
+(defun %add-dir-filter (config glob)
+  (push (%c-bytes (string-right-trim "/" glob))
+        (config-dir-filters config)))
+
 (defun %apply-output-option (config key value)
   (case key
     (#\b (setf (config-byte-offsets config) t))
@@ -212,6 +220,7 @@ Exit status is 0 if any line is selected, 1 otherwise, 2 on error.
     (#\x (setf (config-whole-line config) t))
     (:include (%add-filter config t value))
     (:exclude (%add-filter config nil value))
+    (:exclude-dir (%add-dir-filter config value))
     (#\o (setf (config-only-matching config) t))
     (#\e (%add-patterns config (%split-lines value)))
     (#\f (%add-patterns config (%file-patterns value)))

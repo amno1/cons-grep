@@ -148,6 +148,28 @@ for LC_ALL in C C.UTF-8; do
         check -r $opts abc tree/dir.c tree/a
     done
     check '--exclude=*' abc
+
+    # --exclude-dir; without an operand the current directory is searched
+    mkdir -p tree/skip tree/c/skip tree/.hidden
+    for sub in tree/skip tree/c/skip tree/.hidden; do
+        printf 'abc\n' > $sub/f
+    done
+    for opts in '--exclude-dir=skip' '--exclude-dir=skip/' \
+                '--exclude-dir=c/skip' '--exclude-dir=.*' \
+                '--exclude-dir=tree' '--exclude-dir=a' \
+                '--exclude-dir=s* --exclude-dir=c'; do
+        for flags in -r -R '-r -c'; do
+            check $flags $opts abc tree
+        done
+        check -r $opts abc tree/ tree/c/skip
+        check $opts abc tree tree/skip
+        cd tree
+        check -r $opts abc
+        check -r $opts abc .
+        cd ..
+    done
+    set +f
+
     set +f
 
     printf 'abc abcabc abc_ x-abc.abc\nfoobar foo bar\naaa aa a\n\n' > words
