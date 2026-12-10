@@ -81,6 +81,10 @@ for LC_ALL in C C.UTF-8; do
     check -l two missing nämn
     check -s abc missing text
     check -q abc missing text
+    for class in upper lower; do
+        check -E -i -n "[[:$class:]]{2,}" text uni
+        check -E -i -o "[^[:$class:][:space:]]+" text uni
+    done
     check -F 'a.c' text
     check -F 'foo.bar' text
     check -F '[x]' text
