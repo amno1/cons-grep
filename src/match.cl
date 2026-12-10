@@ -50,9 +50,10 @@
   ;; otherwise is shown the long lines before they are matched.
   (dfa nil :type (or null line-dfa))
   (scan nil :type boolean)
-  ;; while it is not settled which is faster: bytes and time of the engine,
-  ;; then of the DFA
+  ;; if that is to be found out by timing: bytes and time of the engine, then
+  ;; of the DFA, and the bytes left before they are timed again
   (trial nil :type (or null (simple-array fixnum (4))))
+  (settled 0 :type fixnum)
   ;; nil unless --color
   (colors nil :type (or null colors))
   ;; the regexps that tell where the longest match is, for those four
@@ -481,6 +482,9 @@ that may match next at HIT, or nil; HIT is END if it matches nowhere."
 (defconstant +sample+ (* 256 1024)
   "The bytes the engine and the DFA are each timed on before one is chosen.")
 
+(defconstant +retry+ (* 16 1024 1024)
+  "The bytes a choice holds for, as what is searched may change.")
+
 (defun %settle (matcher)
   "Keep the faster of the engine and the DFA, if both have been timed enough."
   (let ((trial (matcher-trial matcher)))
@@ -490,7 +494,17 @@ that may match next at HIT, or nil; HIT is END if it matches nowhere."
       ;; time per byte, without dividing
       (setf (matcher-scan matcher) (< (* (aref trial 3) (aref trial 0))
                                       (* (aref trial 1) (aref trial 2)))
-            (matcher-trial matcher) nil))))
+            (matcher-settled matcher) +retry+)
+      (fill trial 0))))
+
+(declaim (inline %nanoseconds))
+(defun %nanoseconds ()
+  "The monotonic clock, finer than GET-INTERNAL-REAL-TIME, which may step by a
+millisecond."
+  (multiple-value-bind (seconds nanoseconds)
+      (sb-unix::clock-gettime sb-unix::clock-monotonic)
+    (declare (type (unsigned-byte 32) seconds nanoseconds))
+    (+ (* seconds 1000000000) nanoseconds)))
 
 (defun %scan-on-trial (matcher out sap start end)
   "Match the lines of SAP[START..END) with whichever of the engine and the DFA
@@ -498,22 +512,25 @@ has been given fewer bytes, and time it."
   (declare (type fixnum start end))
   (let* ((trial (matcher-trial matcher))
          (side (if (< (aref trial 2) (aref trial 0)) 2 0))
-         (before (get-internal-real-time)))
+         (before (%nanoseconds)))
     (setf (matcher-scan matcher) (= side 2))
     (%scan-range matcher out sap start end)
     (incf (aref trial side) (- end start))
     (incf (aref trial (1+ side))
-          (the fixnum (- (get-internal-real-time) before)))
-    ;; the DFA may have given up
-    (if (matcher-dfa matcher)
-        (%settle matcher)
-        (setf (matcher-trial matcher) nil))))
+          (the fixnum (- (%nanoseconds) before)))
+    ;; unless the DFA gave up
+    (when (matcher-dfa matcher)
+      (%settle matcher))))
 
 (defun %scan-lines (matcher out sap start end)
   "Match the lines of SAP[START..END), the last of which may lack its newline."
-  (if (matcher-trial matcher)
-      (%scan-on-trial matcher out sap start end)
-      (%scan-range matcher out sap start end)))
+  (declare (type fixnum start end))
+  (cond ((not (and (matcher-trial matcher) (matcher-dfa matcher)))
+         (%scan-range matcher out sap start end))
+        ((plusp (matcher-settled matcher))
+         (decf (matcher-settled matcher) (- end start))
+         (%scan-range matcher out sap start end))
+        (t (%scan-on-trial matcher out sap start end))))
 
 (defun %scan-range (matcher out sap start end)
   "Do the work of %SCAN-LINES."

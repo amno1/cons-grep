@@ -48,6 +48,7 @@
           (mapcar #'make-regexp-registers (matcher-exact matcher))
           (matcher-buffer clone) nil
           (matcher-trial clone) (and (matcher-trial matcher) (%make-trial))
+          (matcher-settled clone) 0
           (matcher-dfa clone) (and (matcher-dfa matcher)
                                    (make-line-dfa
                                     (first (matcher-regexps matcher)))))
