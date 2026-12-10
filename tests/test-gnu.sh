@@ -199,6 +199,16 @@ for LC_ALL in C C.UTF-8; do
         done
     done
 
+    # more than the engine and the DFA are timed on before one is chosen
+    awk 'BEGIN { for (i = 0; i < 40000; i++)
+                     printf "line %d abc abc x%d %s\n", i, i % 7,
+                         (i % 997 ? "y" : "zz") }' > tall
+    for pattern in '(abc )+x3' '([a-z]+ )+zz' 'a.*b.*zz' '(b|c)+ x[0-9]+ z+$'; do
+        for opts in -c -n '-n -m 5'; do
+            check -E $opts "$pattern" tall
+        done
+    done
+
     # --color
     printf 'x abc y abcabc\r\nzz\nabc\n\nabc' > colored
     for opts in '' '-n -b -H' '-n -C1' '-v -n -C1' '-o -b' '-o -v -C1' \

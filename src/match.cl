@@ -47,10 +47,12 @@
   (whole nil :type boolean)
   (only nil :type boolean)
   ;; tells which lines may match, or nil.  It scans for them if SCAN, and
-  ;; otherwise is shown the lines longer than CHECK before they are matched.
+  ;; otherwise is shown the long lines before they are matched.
   (dfa nil :type (or null line-dfa))
   (scan nil :type boolean)
-  (check 0 :type fixnum)
+  ;; while it is not settled which is faster: bytes and time of the engine,
+  ;; then of the DFA
+  (trial nil :type (or null (simple-array fixnum (4))))
   ;; nil unless --color
   (colors nil :type (or null colors))
   ;; the regexps that tell where the longest match is, for those four
@@ -81,22 +83,20 @@
 backtracking can take the square of its length.")
 
 (defun %dfa-use (regexps invert use)
-  "Return a DFA for REGEXPS, or nil, whether it is to scan, and how long a line
-must be for it to be shown one it has not scanned.  USE is nil for no DFA,
-:SCAN to scan with it whenever one can, else :AUTO."
+  "Return a DFA for REGEXPS, or nil, whether it is to scan, and whether that is
+to be found out by trying.  USE is nil for no DFA, :SCAN to scan with it
+whenever one can, else :AUTO."
   (when (and use regexps (null (rest regexps))
-             (not (plain-string-p (first regexps))))
-    (let* ((regexp (first regexps))
-           (repetition (regexp-repetition regexp))
-           (nested (eq repetition :nested)))
-      (when (or repetition (eq use :scan))
-        (values (make-line-dfa regexp)
-                ;; looking for a required string is faster than the DFA, and
-                ;; what -v selects is not looked for
-                (and (not invert)
-                     (or (eq use :scan)
-                         (and nested (not (required-string-p regexp)))))
-                (if nested 0 +long-line+))))))
+             (not (plain-string-p (first regexps)))
+             (or (eq use :scan) (regexp-repeats-p (first regexps))))
+    (values (make-line-dfa (first regexps))
+            ;; what -v selects is not looked for
+            (and (not invert) (eq use :scan))
+            (and (not invert) (eq use :auto)))))
+
+(defun %make-trial ()
+  "A trial that has not begun."
+  (make-array 4 :element-type 'fixnum :initial-element 0))
 
 (defun %compile (patterns dialect case-fold utf8 longest)
   (mapcar (lambda (pattern)
@@ -113,11 +113,11 @@ must be for it to be shown one it has not scanned.  USE is nil for no DFA,
       (%matcher-without-dfa patterns dialect case-fold utf8 invert
                             line-numbers byte-offsets quiet max-count
                             before after text word whole only colors)
-    (multiple-value-bind (machine scan check) (%dfa-use regexps invert dfa)
+    (multiple-value-bind (machine scan try) (%dfa-use regexps invert dfa)
       (when machine
         (setf (matcher-dfa matcher) machine
               (matcher-scan matcher) (and scan t)
-              (matcher-check matcher) check)))
+              (matcher-trial matcher) (and try (%make-trial)))))
     matcher))
 
 (defun %matcher-without-dfa (patterns dialect case-fold utf8 invert
@@ -236,7 +236,7 @@ SAP[START..END) cannot match."
   (let ((dfa (matcher-dfa matcher)))
     (when (and dfa
                (not (matcher-scan matcher))
-               (> (- end start) (matcher-check matcher)))
+               (> (- end start) +long-line+))
       (let ((found (dfa-search dfa sap start end)))
         ;; it gave up, and would again
         (unless found
@@ -478,8 +478,45 @@ that may match next at HIT, or nil; HIT is END if it matches nowhere."
     (incf (matcher-line matcher)
           (simd-count-u8-sap sap start end +newline+))))
 
+(defconstant +sample+ (* 256 1024)
+  "The bytes the engine and the DFA are each timed on before one is chosen.")
+
+(defun %settle (matcher)
+  "Keep the faster of the engine and the DFA, if both have been timed enough."
+  (let ((trial (matcher-trial matcher)))
+    (when (and trial
+               (>= (aref trial 0) +sample+)
+               (>= (aref trial 2) +sample+))
+      ;; time per byte, without dividing
+      (setf (matcher-scan matcher) (< (* (aref trial 3) (aref trial 0))
+                                      (* (aref trial 1) (aref trial 2)))
+            (matcher-trial matcher) nil))))
+
+(defun %scan-on-trial (matcher out sap start end)
+  "Match the lines of SAP[START..END) with whichever of the engine and the DFA
+has been given fewer bytes, and time it."
+  (declare (type fixnum start end))
+  (let* ((trial (matcher-trial matcher))
+         (side (if (< (aref trial 2) (aref trial 0)) 2 0))
+         (before (get-internal-real-time)))
+    (setf (matcher-scan matcher) (= side 2))
+    (%scan-range matcher out sap start end)
+    (incf (aref trial side) (- end start))
+    (incf (aref trial (1+ side))
+          (the fixnum (- (get-internal-real-time) before)))
+    ;; the DFA may have given up
+    (if (matcher-dfa matcher)
+        (%settle matcher)
+        (setf (matcher-trial matcher) nil))))
+
 (defun %scan-lines (matcher out sap start end)
   "Match the lines of SAP[START..END), the last of which may lack its newline."
+  (if (matcher-trial matcher)
+      (%scan-on-trial matcher out sap start end)
+      (%scan-range matcher out sap start end)))
+
+(defun %scan-range (matcher out sap start end)
+  "Do the work of %SCAN-LINES."
   (declare (type sb-sys:system-area-pointer sap)
            (type fixnum start end))
   (let* ((regexps (matcher-regexps matcher))
