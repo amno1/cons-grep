@@ -72,8 +72,9 @@
                         (error "~a" (strerror (errno))))))))
     done))
 
-(defun %line-end (fd position size scratch)
-  "Return where the line holding the byte at POSITION ends, past its newline."
+(defun %line-end (fd position size scratch nul)
+  "Return where the line holding the byte at POSITION ends, past its newline,
+or past a NUL byte if NUL says that one ends a line too."
   (declare (type fixnum fd position size)
            (type ub8-vector scratch))
   (loop
@@ -81,12 +82,15 @@
                           (min (length scratch) (- size position)))))
       (when (zerop n)
         (return size))
-      (let ((newline (position +newline+ scratch :end n)))
-        (when newline
-          (return (+ position newline 1))))
+      (let ((end (position-if (lambda (byte)
+                                (or (= byte +newline+)
+                                    (and nul (= byte 0))))
+                              scratch :end n)))
+        (when end
+          (return (+ position end 1))))
       (incf position n))))
 
-(defun %split (parts fd position size scratch)
+(defun %split (parts fd position size scratch nul)
   "Give PARTS the blocks from POSITION on.  Return how many were given one,
 and where the next block begins."
   (declare (type simple-vector parts)
@@ -97,7 +101,7 @@ and where the next block begins."
                    (end (if (>= (+ position +block-size+) size)
                             size
                             (%line-end fd (+ position +block-size+ -1)
-                                       size scratch))))
+                                       size scratch nul))))
                (setf (part-offset part) position
                      (part-length part) (- end position)
                      position end)
@@ -196,7 +200,8 @@ the file is read."
     (output-flush out)
     (loop while (< position size)
           do (multiple-value-bind (used next)
-                 (%split parts fd position size scratch)
+                 (%split parts fd position size scratch
+                         (not (eq (matcher-text matcher) :text)))
                (setf position next)
                (%each-part used threads
                            (lambda (i)

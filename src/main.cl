@@ -234,7 +234,10 @@ OPERAND is NIL for the current directory, whose name is not written."
           (selected 0)
           (t 1))))
 
-(define-main ("grep" :error-code 2 :usage-exit-code 2)
+(define-main ("grep" :error-code 2 :usage-exit-code 2
+              :extra-handlers ((storage-condition ()
+                                 (diag "memory exhausted")
+                                 2)))
   (let ((config (parse-cli (rest sb-ext:*posix-argv*))))
     (case (config-action config)
       (:help (print-help *standard-output*) 0)

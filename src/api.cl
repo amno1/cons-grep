@@ -67,7 +67,6 @@ Return where the next lines will start, and how much of BUFFER is in use."
                      (simd-find-u8-sap-backward sap start fill +newline+)))
            (end (if (< last 0) start (1+ last))))
       (declare (type fixnum last end))
-      (%check-nul matcher sap start end)
       (%scan-lines matcher out sap start end)
       (let ((keep (if (plusp (matcher-before matcher))
                       (%lines-back matcher sap end (matcher-before matcher))
@@ -76,6 +75,16 @@ Return where the next lines will start, and how much of BUFFER is in use."
         (replace buffer buffer :start2 keep :end2 fill)
         (incf (matcher-base matcher) keep)
         (values (- end keep) (- fill keep))))))
+
+(defun %take-in (matcher buffer fill n)
+  "Look for NUL bytes in the N bytes just read into BUFFER at FILL.
+
+Done before lines are looked for, so that a binary file with no newlines is
+not collected into one line."
+  (declare (type ub8-vector buffer)
+           (type fixnum fill n))
+  (sb-sys:with-pinned-objects (buffer)
+    (%check-nul matcher (sb-sys:vector-sap buffer) fill (+ fill n))))
 
 (defun %start-file (matcher name)
   "Make MATCHER ready for a new file, called NAME in what is written."
@@ -114,6 +123,7 @@ Return where the next lines will start, and how much of BUFFER is in use."
                                      buffer)
                      (matcher-buffer matcher) buffer))
              (let ((n (%read-into fd buffer fill)))
+               (%take-in matcher buffer fill n)
                (incf fill n)
                (multiple-value-setq (start fill)
                  (%consume matcher out buffer start fill (zerop n)))
