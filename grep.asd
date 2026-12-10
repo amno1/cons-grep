@@ -51,6 +51,9 @@
   :components ((:module "src"
                 :serial t
                 :components ((src "packages-api")
+                             (src "output")
+                             (src "match")
+                             (src "parallel")
                              (src "api")))))
 
 (defsystem :grep

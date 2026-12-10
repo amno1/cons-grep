@@ -1,0 +1,218 @@
+;;; parallel.cl
+;;; Copyright (C) 2026  Arthur Miller
+
+;;; This program is free software; you can redistribute it and/or modify
+;;; it under the terms of the GNU General Public License as published by
+;;; the Free Software Foundation, either version 3 of the License, or
+;;; (at your option) any later version.
+;;;
+;;; This program is distributed in the hope that it will be useful,
+;;; but WITHOUT ANY WARRANTY; without even the implied warranty of
+;;; MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+;;; GNU General Public License for more details.
+;;;
+;;; You should have received a copy of the GNU General Public License
+;;; along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+;;; Commentary:
+
+;;; A large file is searched in blocks, each by a thread of its own.
+
+;;; Code:
+
+(in-package :grep.api)
+
+(declaim (optimize (speed 3) (safety 1)))
+
+;;; Searching a large file in blocks of whole lines, each a thread's own
+
+(defconstant +parallel-min-size+ (* 4 1024 1024))
+(defconstant +block-size+ (* 1024 1024))
+
+(defstruct (part (:copier nil))
+  "A block of whole lines of a file, and what is needed to search it."
+  (matcher nil :type matcher)
+  (out (make-output :fd -1) :type output)
+  (buffer (make-array (+ +block-size+ 4096) :element-type '(unsigned-byte 8))
+   :type ub8-vector)
+  (offset 0 :type fixnum)
+  (length 0 :type fixnum)
+  (lines 0 :type fixnum))
+
+(defun %clone-matcher (matcher)
+  "A matcher like MATCHER, with registers of its own."
+  (%make-matcher
+   :regexps (matcher-regexps matcher)
+   :registers (mapcar #'make-regexp-registers (matcher-regexps matcher))
+   :invert (matcher-invert matcher)
+   :plain (matcher-plain matcher)
+   :count-only (matcher-count-only matcher)
+   :line-numbers (matcher-line-numbers matcher)))
+
+(defun %large-file-size (fd)
+  "The size of FD if it is a regular file worth splitting, else NIL."
+  (with-fd-status (status fd)
+    (and (= (logand (st-mode status) #o170000) #o100000)
+         (>= (st-size status) +parallel-min-size+)
+         (st-size status))))
+
+(defun %pread-into (fd buffer offset count)
+  "Read COUNT bytes at OFFSET of FD into BUFFER.  Return how many there were."
+  (declare (type ub8-vector buffer)
+           (type fixnum fd offset count))
+  (let ((done 0))
+    (declare (type fixnum done))
+    (sb-sys:with-pinned-objects (buffer)
+      (loop while (< done count)
+            do (let ((n (%pread fd (sb-sys:sap+ (sb-sys:vector-sap buffer) done)
+                                (- count done) (+ offset done))))
+                 (cond ((plusp n) (incf done n))
+                       ((zerop n) (return))
+                       ((/= (errno) sb-posix:eintr)
+                        (error "~a" (strerror (errno))))))))
+    done))
+
+(defun %line-end (fd position size scratch)
+  "Return where the line holding the byte at POSITION ends, past its newline."
+  (declare (type fixnum fd position size)
+           (type ub8-vector scratch))
+  (loop
+    (let ((n (%pread-into fd scratch position
+                          (min (length scratch) (- size position)))))
+      (when (zerop n)
+        (return size))
+      (let ((newline (position +newline+ scratch :end n)))
+        (when newline
+          (return (+ position newline 1))))
+      (incf position n))))
+
+(defun %split (parts fd position size scratch)
+  "Give PARTS the blocks from POSITION on.  Return how many were given one,
+and where the next block begins."
+  (declare (type simple-vector parts)
+           (type fixnum position size))
+  (let ((used 0))
+    (loop while (and (< used (length parts)) (< position size))
+          do (let ((part (svref parts used))
+                   (end (if (>= (+ position +block-size+) size)
+                            size
+                            (%line-end fd (+ position +block-size+ -1)
+                                       size scratch))))
+               (setf (part-offset part) position
+                     (part-length part) (- end position)
+                     position end)
+               (incf used)))
+    (values used position)))
+
+(defun %each-part (count threads function)
+  "Call FUNCTION on each index below COUNT, in up to THREADS threads."
+  (multiple-value-bind (actual failure)
+      (run-parallel (min count threads)
+                    (lambda (tid actual sap)
+                      (declare (ignore sap))
+                      (loop for i from tid below count by actual
+                            do (funcall function i))))
+    (declare (ignore actual))
+    (when failure
+      (error "~a" failure))))
+
+(defun %read-part (part fd)
+  "Read the block of PART, and count its lines if they are numbered."
+  (let ((length (part-length part)))
+    (when (> length (length (part-buffer part)))
+      (setf (part-buffer part)
+            (make-array length :element-type '(unsigned-byte 8))))
+    (let ((buffer (part-buffer part)))
+      (setf (part-length part)
+            (%pread-into fd buffer (part-offset part) length))
+      (when (matcher-line-numbers (part-matcher part))
+        (sb-sys:with-pinned-objects (buffer)
+          (setf (part-lines part)
+                (simd-count-u8-sap (sb-sys:vector-sap buffer)
+                                   0 (part-length part) +newline+)))))))
+
+(defun %step-end (sap start end)
+  "Return the end of the whole lines from START that make one step of a block."
+  (declare (type sb-sys:system-area-pointer sap)
+           (type fixnum start end))
+  (let ((limit (+ start +buffer-size+)))
+    (if (>= limit end)
+        end
+        (let ((last (simd-find-u8-sap-backward sap start limit +newline+)))
+          (when (< last 0)
+            ;; a line longer than a step
+            (setf last (simd-find-u8-sap-forward sap limit end +newline+)))
+          (if (< last 0) end (1+ last))))))
+
+(defun %search-part (part)
+  "Select the lines of the block of PART into its output.
+
+A step at a time, so that what comes before a NUL byte is written, as when
+the file is read."
+  (let ((matcher (part-matcher part))
+        (buffer (part-buffer part))
+        (end (part-length part)))
+    (sb-sys:with-pinned-objects (buffer)
+      (let ((sap (sb-sys:vector-sap buffer)))
+        (loop with start of-type fixnum = 0
+              while (< start end)
+              do (let ((stop (%step-end sap start end)))
+                   (when (>= (simd-find-u8-sap-forward sap start stop 0) 0)
+                     (setf (matcher-binary matcher) t))
+                   (%scan-lines matcher (part-out part)
+                                (sb-sys:sap+ sap start) (- stop start))
+                   (setf start stop)))))))
+
+(defun %write-part (matcher out part)
+  "Write what PART selected, unless the file is binary by now."
+  (let ((found (part-matcher part))
+        (written (part-out part)))
+    (incf (matcher-selected matcher) (matcher-selected found))
+    (unless (matcher-binary matcher)
+      (let ((buffer (output-buffer written)))
+        (sb-sys:with-pinned-objects (buffer)
+          (%write-all (output-fd out) (sb-sys:vector-sap buffer)
+                      (output-fill written)))))
+    (when (matcher-binary found)
+      (setf (matcher-binary matcher) t))
+    (setf (output-fill written) 0
+          (matcher-selected found) 0
+          (matcher-binary found) nil)))
+
+(defun %grep-parallel (matcher out fd size threads)
+  "As the loop of GREP-FD, for the SIZE bytes of the regular file FD."
+  (declare (type fixnum size threads))
+  (let ((parts (coerce (loop repeat threads
+                             collect (make-part :matcher
+                                                (%clone-matcher matcher)))
+                       'simple-vector))
+        (scratch (make-array 4096 :element-type '(unsigned-byte 8)))
+        (numbered (matcher-line-numbers matcher))
+        (position 0)
+        (line 1))
+    (declare (type fixnum position line))
+    (loop for part across parts
+          do (setf (matcher-name (part-matcher part)) (matcher-name matcher)))
+    (output-flush out)
+    (loop while (< position size)
+          do (multiple-value-bind (used next)
+                 (%split parts fd position size scratch)
+               (setf position next)
+               (%each-part used threads
+                           (lambda (i)
+                             (let ((part (svref parts i)))
+                               (%read-part part fd)
+                               (unless numbered
+                                 (%search-part part)))))
+               (when numbered
+                 ;; each block's numbers follow on from the ones before
+                 (dotimes (i used)
+                   (let ((part (svref parts i)))
+                     (setf (matcher-line (part-matcher part)) line)
+                     (incf line (part-lines part))))
+                 (%each-part used threads
+                             (lambda (i) (%search-part (svref parts i)))))
+               (dotimes (i used)
+                 (%write-part matcher out (svref parts i)))))))
+
+;;; parallel.cl ends here
