@@ -26,8 +26,7 @@
 
 ;;; Matching
 
-(defstruct (matcher (:copier nil)
-                    (:constructor %make-matcher))
+(defstruct (matcher (:constructor %make-matcher))
   "The regexps and options of a search, and its state in the current file."
   (regexps nil :type list)
   (registers nil :type list)
@@ -68,7 +67,9 @@
   ;; no more lines are to be selected
   (done nil :type boolean)
   ;; some file has had a group of context written
-  (grouped nil :type boolean))
+  (grouped nil :type boolean)
+  ;; what files are read into, kept from one to the next
+  (buffer nil :type (or null ub8-vector)))
 
 (defun %compile (patterns dialect case-fold utf8 longest)
   (mapcar (lambda (pattern)

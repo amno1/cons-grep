@@ -39,24 +39,15 @@
   (length 0 :type fixnum)
   (lines 0 :type fixnum))
 
-(defun %clone-matcher (matcher)
-  "A matcher like MATCHER, with registers of its own."
-  (%make-matcher
-   :regexps (matcher-regexps matcher)
-   :registers (mapcar #'make-regexp-registers (matcher-regexps matcher))
-   :invert (matcher-invert matcher)
-   :plain (matcher-plain matcher)
-   :quiet (matcher-quiet matcher)
-   :word (matcher-word matcher)
-   :whole (matcher-whole matcher)
-   :only (matcher-only matcher)
-   :colors (matcher-colors matcher)
-   :exact (matcher-exact matcher)
-   :exact-registers (mapcar #'make-regexp-registers (matcher-exact matcher))
-   :utf8 (matcher-utf8 matcher)
-   :text (matcher-text matcher)
-   :byte-offsets (matcher-byte-offsets matcher)
-   :line-numbers (matcher-line-numbers matcher)))
+(defun clone-matcher (matcher)
+  "A matcher like MATCHER, for another thread to search with."
+  (let ((clone (copy-matcher matcher)))
+    (setf (matcher-registers clone)
+          (mapcar #'make-regexp-registers (matcher-regexps matcher))
+          (matcher-exact-registers clone)
+          (mapcar #'make-regexp-registers (matcher-exact matcher))
+          (matcher-buffer clone) nil)
+    clone))
 
 (defun %large-file-size (fd)
   "The size of FD if it is a regular file worth splitting, else NIL."
@@ -193,7 +184,7 @@ the file is read."
   (declare (type fixnum size threads))
   (let ((parts (coerce (loop repeat threads
                              collect (make-part :matcher
-                                                (%clone-matcher matcher)))
+                                                (clone-matcher matcher)))
                        'simple-vector))
         (scratch (make-array 4096 :element-type '(unsigned-byte 8)))
         (numbered (matcher-line-numbers matcher))

@@ -51,9 +51,7 @@ In a binary file a NUL ends a line too, as in GNU grep."
         (if (eq (matcher-text matcher) :without-match)
             (setf (matcher-selected matcher) 0
                   (matcher-done matcher) t)
-            (loop for i of-type fixnum from nul below end
-                  when (zerop (sb-sys:sap-ref-8 sap i))
-                    do (setf (sb-sys:sap-ref-8 sap i) +newline+)))))))
+            (simd-replace-u8-sap sap nul end sap nul 0 +newline+))))))
 
 (defun %consume (matcher out buffer start fill eofp)
   "Match the whole lines of BUFFER from START to FILL, all of them at EOFP.
@@ -98,11 +96,14 @@ Return where the next lines will start, and how much of BUFFER is in use."
 
 (defun %grep-stream (matcher out fd)
   "Select the lines of FD as they are read."
-  (let ((buffer (make-array +buffer-size+ :element-type '(unsigned-byte 8)))
+  (let ((buffer (or (matcher-buffer matcher)
+                    (make-array +buffer-size+
+                                :element-type '(unsigned-byte 8))))
         (start 0)
         (fill 0))
     (declare (type ub8-vector buffer)
              (type fixnum start fill))
+    (setf (matcher-buffer matcher) buffer)
     (loop until (and (matcher-done matcher)
                      (zerop (matcher-pending matcher)))
           do (when (= fill (length buffer))
@@ -110,7 +111,8 @@ Return where the next lines will start, and how much of BUFFER is in use."
                (setf buffer (replace (make-array
                                       (* 2 fill)
                                       :element-type '(unsigned-byte 8))
-                                     buffer)))
+                                     buffer)
+                     (matcher-buffer matcher) buffer))
              (let ((n (%read-into fd buffer fill)))
                (incf fill n)
                (multiple-value-setq (start fill)
