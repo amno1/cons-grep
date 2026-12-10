@@ -192,6 +192,13 @@ for LC_ALL in C C.UTF-8; do
         done
     done
 
+    # no match begins within a character
+    for pattern in '\W' '\W+x' '\W\b' '(\W|x)y'; do
+        for opts in -c -o; do
+            check -E $opts "$pattern" uni
+        done
+    done
+
     # --color
     printf 'x abc y abcabc\r\nzz\nabc\n\nabc' > colored
     for opts in '' '-n -b -H' '-n -C1' '-v -n -C1' '-o -b' '-o -v -C1' \
