@@ -183,6 +183,15 @@ for LC_ALL in C C.UTF-8; do
     check -r '--include=n*' abc names
     check -r '--exclude-dir=ö' abc names
 
+    # long lines, which the DFA looks at before they are matched
+    awk 'BEGIN { s = "a"; for (i = 0; i < 10; i++) s = s s
+                 print s; print s "b"; print "b" s; print "é" s " x" }' > wide
+    for pattern in 'a.*b' 'a+b' '(a+ )+x' 'é.*x$' '^a*$' '\<a+\>' 'b.*a'; do
+        for opts in -n '-v -n' -c -o; do
+            check -E $opts "$pattern" wide
+        done
+    done
+
     # --color
     printf 'x abc y abcabc\r\nzz\nabc\n\nabc' > colored
     for opts in '' '-n -b -H' '-n -C1' '-v -n -C1' '-o -b' '-o -v -C1' \

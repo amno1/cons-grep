@@ -30,6 +30,11 @@
    #:fixnum-vector
    #:required-string-position
    #:plain-string-p
+   #:line-dfa
+   #:make-line-dfa
+   #:dfa-search
+   #:regexp-repetition
+   #:required-string-p
    #:simd-count-u8-sap
    #:simd-replace-u8-sap
    #:simd-find-u8-sap-forward

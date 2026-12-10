@@ -80,6 +80,13 @@
                    (and (= (%isatty 1) 1) term (string/= term "dumb")))))
     (parse-colors (%getenv "GREP_COLORS"))))
 
+(defun %dfa-wanted ()
+  "What GREP_DFA asks for: 0 for no DFA, scan to scan whenever one can."
+  (let ((value (%getenv "GREP_DFA")))
+    (cond ((equal value "0") nil)
+          ((equal value "scan") :scan)
+          (t :auto))))
+
 (defun %matcher (config)
   (let ((utf8 (utf8-locale-p)))
     (make-matcher (%patterns config utf8)
@@ -104,7 +111,8 @@
                   :whole (config-whole-line config)
                   :only (and (config-only-matching config)
                              (not (%silent-p config)))
-                  :colors (%colors config))))
+                  :colors (%colors config)
+                  :dfa (%dfa-wanted))))
 
 (defun %end-report (out)
   (output-string out (string #\Newline))

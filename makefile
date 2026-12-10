@@ -19,6 +19,7 @@ $(PROGRAM): grep.asd $(wildcard src/*.cl ../common/*.asd ../common/src/*.cl ../c
 
 test: $(PROGRAM)
 	sh tests/test-gnu.sh $(PROGRAM)
+	GREP_DFA=scan sh tests/test-gnu.sh $(PROGRAM)
 
 clean:
 	rm -f src/*.fasl $(PROGRAM)

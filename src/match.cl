@@ -46,6 +46,11 @@
   (word nil :type boolean)
   (whole nil :type boolean)
   (only nil :type boolean)
+  ;; tells which lines may match, or nil.  It scans for them if SCAN, and
+  ;; otherwise is shown the lines longer than CHECK before they are matched.
+  (dfa nil :type (or null line-dfa))
+  (scan nil :type boolean)
+  (check 0 :type fixnum)
   ;; nil unless --color
   (colors nil :type (or null colors))
   ;; the regexps that tell where the longest match is, for those four
@@ -71,6 +76,28 @@
   ;; what files are read into, kept from one to the next
   (buffer nil :type (or null ub8-vector)))
 
+(defconstant +long-line+ 512
+  "A line longer than this is shown to the DFA before it is matched, as
+backtracking can take the square of its length.")
+
+(defun %dfa-use (regexps invert use)
+  "Return a DFA for REGEXPS, or nil, whether it is to scan, and how long a line
+must be for it to be shown one it has not scanned.  USE is nil for no DFA,
+:SCAN to scan with it whenever one can, else :AUTO."
+  (when (and use regexps (null (rest regexps))
+             (not (plain-string-p (first regexps))))
+    (let* ((regexp (first regexps))
+           (repetition (regexp-repetition regexp))
+           (nested (eq repetition :nested)))
+      (when (or repetition (eq use :scan))
+        (values (make-line-dfa regexp)
+                ;; looking for a required string is faster than the DFA, and
+                ;; what -v selects is not looked for
+                (and (not invert)
+                     (or (eq use :scan)
+                         (and nested (not (required-string-p regexp)))))
+                (if nested 0 +long-line+))))))
+
 (defun %compile (patterns dialect case-fold utf8 longest)
   (mapcar (lambda (pattern)
             (compile-regexp pattern :dialect dialect :case-fold case-fold
@@ -80,12 +107,28 @@
 (defun make-matcher (patterns &key (dialect :bre) case-fold (utf8 t) invert
                                    line-numbers byte-offsets quiet max-count
                                    before after (text :binary)
-                                   word whole only colors)
+                                   word whole only colors dfa)
   "Return a matcher that selects lines matching any of the strings PATTERNS."
+  (multiple-value-bind (matcher regexps)
+      (%matcher-without-dfa patterns dialect case-fold utf8 invert
+                            line-numbers byte-offsets quiet max-count
+                            before after text word whole only colors)
+    (multiple-value-bind (machine scan check) (%dfa-use regexps invert dfa)
+      (when machine
+        (setf (matcher-dfa matcher) machine
+              (matcher-scan matcher) (and scan t)
+              (matcher-check matcher) check)))
+    matcher))
+
+(defun %matcher-without-dfa (patterns dialect case-fold utf8 invert
+                             line-numbers byte-offsets quiet max-count
+                             before after text word whole only colors)
+  "The matcher of MAKE-MATCHER, and its regexps."
   (let* ((regexps (%compile patterns dialect case-fold utf8 nil))
          (exact (and (or word whole only (and colors (not quiet)))
                      (%compile patterns dialect case-fold utf8 t))))
-    (%make-matcher :regexps regexps
+    (values
+     (%make-matcher :regexps regexps
                    :registers (mapcar #'make-regexp-registers regexps)
                    :word (and word (not whole))
                    :whole (and whole t)
@@ -105,7 +148,8 @@
                    :context (and (or before after) t)
                    :before (or before 0)
                    :after (or after 0)
-                   :text text)))
+                   :text text)
+     regexps)))
 
 ;;; Where a match is
 
@@ -185,8 +229,23 @@ in the line SAP[BEG..END), or NIL."
                        stop to))))
     (values start stop)))
 
+(defun %ruled-out-p (matcher sap start end)
+  "True if the DFA, without having scanned for it, says that the line
+SAP[START..END) cannot match."
+  (declare (type fixnum start end))
+  (let ((dfa (matcher-dfa matcher)))
+    (when (and dfa
+               (not (matcher-scan matcher))
+               (> (- end start) (matcher-check matcher)))
+      (let ((found (dfa-search dfa sap start end)))
+        ;; it gave up, and would again
+        (unless found
+          (setf (matcher-dfa matcher) nil))
+        (eql found end)))))
+
 (defun %line-matches-p (matcher sap start end)
-  (and (loop for regexp in (matcher-regexps matcher)
+  (and (not (%ruled-out-p matcher sap start end))
+       (loop for regexp in (matcher-regexps matcher)
              for registers in (matcher-registers matcher)
                thereis (search-sap regexp sap start end start end end
                                    registers))
@@ -393,11 +452,22 @@ the one at START, and how many lines that is."
                   (simd-count-u8-sap sap pos start +newline+)))
           start))))
 
-(defun %selects-p (matcher sap pos stop only hit)
+(defun %next-candidate (matcher only sap pos end)
+  "Return where in SAP[POS..END) a line that may match ONLY, the one regexp,
+comes next, END if none does, or -1 if that cannot be told."
+  (declare (type sb-sys:system-area-pointer sap)
+           (type fixnum pos end))
+  (let ((dfa (matcher-dfa matcher)))
+    (if (and dfa (matcher-scan matcher))
+        (or (dfa-search dfa sap pos end)
+            (progn (setf (matcher-dfa matcher) nil) -1))
+        (or (required-string-position only sap pos end) -1))))
+
+(defun %selects-p (matcher sap pos stop end only hit)
   "True if the line SAP[POS..STOP) is to be selected.  ONLY is the regexp
-whose string is next at HIT, or nil."
-  (declare (type fixnum pos stop hit))
-  (let ((found (cond ((and only (>= hit stop)) nil)
+that may match next at HIT, or nil; HIT is END if it matches nowhere."
+  (declare (type fixnum pos stop hit end))
+  (let ((found (cond ((and only (or (> hit stop) (= hit end))) nil)
                      ((and only (matcher-plain matcher)) t)
                      (t (%line-matches-p matcher sap pos stop)))))
     (if (matcher-invert matcher) (not found) found)))
@@ -423,7 +493,7 @@ whose string is next at HIT, or nil."
                         (zerop (matcher-pending matcher)))
                (return))
              (when (and only (< hit pos))
-               (setf hit (or (required-string-position only sap pos end) -1))
+               (setf hit (%next-candidate matcher only sap pos end))
                (when (< hit 0)
                  (setf only nil)))
              (when (and only (not (matcher-invert matcher)) (> hit pos)
@@ -437,7 +507,7 @@ whose string is next at HIT, or nil."
                     (stop (if (< newline 0) end newline)))
                (declare (type fixnum newline stop))
                (if (and (not (matcher-done matcher))
-                        (%selects-p matcher sap pos stop only hit))
+                        (%selects-p matcher sap pos stop end only hit))
                    (%select matcher out sap pos stop)
                    (%trailing matcher out sap pos stop))
                (incf (matcher-line matcher))

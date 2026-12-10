@@ -46,7 +46,10 @@
           (mapcar #'make-regexp-registers (matcher-regexps matcher))
           (matcher-exact-registers clone)
           (mapcar #'make-regexp-registers (matcher-exact matcher))
-          (matcher-buffer clone) nil)
+          (matcher-buffer clone) nil
+          (matcher-dfa clone) (and (matcher-dfa matcher)
+                                   (make-line-dfa
+                                    (first (matcher-regexps matcher)))))
     clone))
 
 (defun %large-file-size (fd)
