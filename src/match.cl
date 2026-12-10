@@ -43,6 +43,14 @@
   (context nil :type boolean)
   (before 0 :type fixnum)
   (after 0 :type fixnum)
+  ;; a match has to be a word, or the whole line; matches alone are written
+  (word nil :type boolean)
+  (whole nil :type boolean)
+  (only nil :type boolean)
+  ;; the regexps that tell where the longest match is, for those three
+  (exact nil :type list)
+  (exact-registers nil :type list)
+  (utf8 t :type boolean)
   ;; what a NUL byte means
   (text :binary :type (member :binary :text :without-match))
   ;; written before each line, or nil
@@ -60,19 +68,31 @@
   ;; some file has had a group of context written
   (grouped nil :type boolean))
 
+(defun %compile (patterns dialect case-fold utf8 longest)
+  (mapcar (lambda (pattern)
+            (compile-regexp pattern :dialect dialect :case-fold case-fold
+                                    :utf8 utf8 :longest longest))
+          patterns))
+
 (defun make-matcher (patterns &key (dialect :bre) case-fold (utf8 t) invert
                                    line-numbers byte-offsets quiet max-count
-                                   before after (text :binary))
+                                   before after (text :binary)
+                                   word whole only)
   "Return a matcher that selects lines matching any of the strings PATTERNS."
-  (let ((regexps (mapcar (lambda (pattern)
-                           (compile-regexp pattern :dialect dialect
-                                                   :case-fold case-fold
-                                                   :utf8 utf8))
-                         patterns)))
+  (let* ((regexps (%compile patterns dialect case-fold utf8 nil))
+         (exact (and (or word whole only)
+                     (%compile patterns dialect case-fold utf8 t))))
     (%make-matcher :regexps regexps
                    :registers (mapcar #'make-regexp-registers regexps)
+                   :word (and word (not whole))
+                   :whole (and whole t)
+                   :only (and only t)
+                   :exact exact
+                   :exact-registers (mapcar #'make-regexp-registers exact)
+                   :utf8 (and utf8 t)
                    :invert (and invert t)
                    :plain (and regexps (null (rest regexps))
+                               (not word) (not whole)
                                (plain-string-p (first regexps)))
                    :quiet (and quiet t)
                    :line-numbers (and line-numbers t)
@@ -83,10 +103,93 @@
                    :after (or after 0)
                    :text text)))
 
+;;; Where a match is
+
+(defun %word-before-p (matcher sap beg at)
+  (and (> at beg)
+       (word-code-p (sap-prev-codepoint sap at beg (matcher-utf8 matcher))
+                    (matcher-utf8 matcher))))
+
+(defun %character-at (matcher sap at end)
+  "Return the character at AT, and where the next one begins."
+  (declare (type fixnum at end))
+  (let ((byte (sb-sys:sap-ref-8 sap at)))
+    (if (or (< byte 128) (not (matcher-utf8 matcher)))
+        (values byte (1+ at))
+        (utf8-decode-sap sap at end))))
+
+(defun %word-after-p (matcher sap at end)
+  (and (< at end)
+       (word-code-p (%character-at matcher sap at end) (matcher-utf8 matcher))))
+
+(defun %shorter (matcher sap from to)
+  "The end of the character before the one that ends at TO."
+  (declare (type fixnum from to))
+  (decf to)
+  (when (matcher-utf8 matcher)
+    (loop while (and (> to from)
+                     (= (logand (sb-sys:sap-ref-8 sap to) #xC0) #x80))
+          do (decf to)))
+  to)
+
+(defun %word-end (matcher regexp registers sap beg from to end)
+  "Return where the longest match of REGEXP at FROM that ends a word ends, TO
+being where the longest ends, or NIL."
+  (declare (type fixnum beg from to end))
+  (loop while (%word-after-p matcher sap to end)
+        do (when (= to from)
+             (return-from %word-end nil))
+           (setf to (match-in-sap regexp sap from beg end
+                                  (%shorter matcher sap from to) registers))
+           (when (< to 0)
+             (return-from %word-end nil)))
+  to)
+
+(defun %next-of (matcher regexp registers sap beg from end)
+  "Return where the first match of REGEXP at or after FROM begins and ends,
+in the line SAP[BEG..END), or NIL."
+  (declare (type fixnum beg from end))
+  (loop
+    (let ((at (search-sap regexp sap from end beg end end registers)))
+      (unless at
+        (return nil))
+      (let ((to (aref (the fixnum-vector registers) 1)))
+        (cond ((matcher-whole matcher)
+               (return (and (= at beg) (= to end) (values at to))))
+              ((not (matcher-word matcher))
+               (return (values at to))))
+        (let ((word-end (and (not (%word-before-p matcher sap beg at))
+                             (%word-end matcher regexp registers
+                                        sap beg at to end))))
+          (when word-end
+            (return (values at word-end))))
+        (when (>= at end)
+          (return nil))
+        (setf from (nth-value 1 (%character-at matcher sap at end)))))))
+
+(defun %next-match (matcher sap beg from end)
+  "As %NEXT-OF for all the regexps: the first match, and the longest there."
+  (let ((start nil)
+        (stop nil))
+    (loop for regexp in (matcher-exact matcher)
+          for registers in (matcher-exact-registers matcher)
+          do (multiple-value-bind (at to)
+                 (%next-of matcher regexp registers sap beg from end)
+               (when (and at (or (not start) (< at start)
+                                 (and (= at start) (> to stop))))
+                 (setf start at
+                       stop to))))
+    (values start stop)))
+
 (defun %line-matches-p (matcher sap start end)
-  (loop for regexp in (matcher-regexps matcher)
-        for registers in (matcher-registers matcher)
-          thereis (search-sap regexp sap start end start end end registers)))
+  (and (loop for regexp in (matcher-regexps matcher)
+             for registers in (matcher-registers matcher)
+               thereis (search-sap regexp sap start end start end end
+                                   registers))
+       (or (not (or (matcher-word matcher) (matcher-whole matcher)))
+           (and (%next-match matcher sap start start end) t))))
+
+;;; What is written
 
 (defun %muted-p (matcher)
   "True if no line of the file is to be written."
@@ -138,6 +241,8 @@ the one at START, and how many lines that is."
       (output-string out "--")
       (output-byte out +newline+))
     (setf (matcher-grouped matcher) t)
+    (when (matcher-only matcher)
+      (return-from %write-before))
     (loop for number of-type fixnum downfrom (1- (matcher-line matcher))
             to (- (matcher-line matcher) count)
           for end = (simd-find-u8-sap-forward sap from start +newline+)
@@ -147,6 +252,26 @@ the one at START, and how many lines that is."
                           (char-code #\-))
              (setf from (1+ end)))))
 
+(defun %write-matches (matcher out sap start end)
+  "Write each match in the line SAP[START..END) on a line of its own."
+  (declare (type fixnum start end))
+  (let ((from start))
+    (declare (type fixnum from))
+    (loop while (< from end)
+          do (multiple-value-bind (at to)
+                 (%next-match matcher sap start from end)
+               (unless at
+                 (return))
+               (cond ((> to at)
+                      (%write-line matcher out sap at to (matcher-line matcher)
+                                   (char-code #\:))
+                      (setf from to))
+                     ((< at end)
+                      (setf from (nth-value 1 (%character-at matcher sap
+                                                             at end))))
+                     (t (return))))))
+  (setf (matcher-printed matcher) (+ (matcher-base matcher) end 1)))
+
 (defun %select (matcher out sap start end)
   "Count the line SAP[START..END) as selected, and write it if asked to."
   (declare (type fixnum start end))
@@ -155,18 +280,23 @@ the one at START, and how many lines that is."
   (unless (%muted-p matcher)
     (when (matcher-context matcher)
       (%write-before matcher out sap start))
-    (%write-line matcher out sap start end (matcher-line matcher)
-                 (char-code #\:))
-    (setf (matcher-pending matcher) (matcher-after matcher))))
+    (cond ((not (matcher-only matcher))
+           (%write-line matcher out sap start end (matcher-line matcher)
+                        (char-code #\:)))
+          ((not (matcher-invert matcher))
+           (%write-matches matcher out sap start end)))
+    (setf (matcher-printed matcher) (+ (matcher-base matcher) end 1)
+          (matcher-pending matcher) (matcher-after matcher))))
 
 (defun %trailing (matcher out sap start end)
   "Write the line SAP[START..END) if it is context after a selected one."
   (declare (type fixnum start end))
   (when (plusp (matcher-pending matcher))
     (decf (matcher-pending matcher))
-    (unless (%muted-p matcher)
-      (%write-line matcher out sap start end (matcher-line matcher)
-                   (char-code #\-)))))
+    (if (or (%muted-p matcher) (matcher-only matcher))
+        (setf (matcher-printed matcher) (+ (matcher-base matcher) end 1))
+        (%write-line matcher out sap start end (matcher-line matcher)
+                     (char-code #\-)))))
 
 (defun %skip-to (matcher sap pos hit)
   "Return the start of the line of HIT, passing the lines from POS to it."

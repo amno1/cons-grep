@@ -91,7 +91,11 @@
                             (config-before config))
                   :after (unless (%silent-p config)
                            (config-after config))
-                  :text (config-text config))))
+                  :text (config-text config)
+                  :word (config-word config)
+                  :whole (config-whole-line config)
+                  :only (and (config-only-matching config)
+                             (not (%silent-p config))))))
 
 (defun %write-name (out text)
   "Write TEXT, which has a name in it, and a newline."
@@ -158,6 +162,8 @@
 (defun %nothing-p (config)
   "True if no line can be selected, whatever is in the files."
   (and (config-invert config)
+       (not (config-word config))
+       (not (config-whole-line config))
        (member "" (config-patterns config) :test #'string=)))
 
 (defun %run (config)

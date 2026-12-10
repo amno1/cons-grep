@@ -29,6 +29,9 @@
   (line-numbers nil :type boolean)
   (byte-offsets nil :type boolean)
   (fixed nil :type boolean)
+  (word nil :type boolean)
+  (whole-line nil :type boolean)
+  (only-matching nil :type boolean)
   (quiet nil :type boolean)
   (no-messages nil :type boolean)
   ;; nil, or :with or :without matches, for the names to list
@@ -57,6 +60,9 @@
     ("fixed-strings" #\F)
     ("file" :required #\f)
     ("byte-offset" #\b)
+    ("word-regexp" #\w)
+    ("line-regexp" #\x)
+    ("only-matching" #\o)
     ("quiet" #\q)
     ("silent" #\q)
     ("no-messages" #\s)
@@ -84,6 +90,9 @@ With no FILE, or when FILE is -, read standard input.
   -f, --file=FILE           take PATTERNS from FILE
   -i, --ignore-case         ignore case distinctions
   -v, --invert-match        select non-matching lines
+  -w, --word-regexp         match only whole words
+  -x, --line-regexp         match only whole lines
+  -o, --only-matching       show only the parts of lines that match
   -c, --count               print only a count of selected lines per FILE
   -n, --line-number         print line number with output lines
   -b, --byte-offset         print the byte offset with output lines
@@ -178,6 +187,9 @@ Exit status is 0 if any line is selected, 1 otherwise, 2 on error.
     (#\G (setf (config-dialect config) :bre))
     (#\E (setf (config-dialect config) :ere))
     (#\F (setf (config-fixed config) t))
+    (#\w (setf (config-word config) t))
+    (#\x (setf (config-whole-line config) t))
+    (#\o (setf (config-only-matching config) t))
     (#\e (%add-patterns config (%split-lines value)))
     (#\f (%add-patterns config (%file-patterns value)))
     ((#\i #\y) (setf (config-case-fold config) t))
@@ -193,7 +205,7 @@ Exit status is 0 if any line is selected, 1 otherwise, 2 on error.
   "Return the configuration that the arguments ARGV ask for."
   (let* ((config (make-config))
          (operands (with-cli-args (argv :long *long-options*
-                                        :short "GEFe:f:iyvcnbqslLm:B:A:C:aIHh0123456789"
+                                        :short "GEFe:f:iyvcnwxobqslLm:B:A:C:aIHh0123456789"
                                         :fail #'usage-failure
                                         :key key
                                         :value value)

@@ -23,6 +23,11 @@
    #:compile-regexp
    #:make-regexp-registers
    #:search-sap
+   #:match-in-sap
+   #:sap-prev-codepoint
+   #:word-code-p
+   #:utf8-decode-sap
+   #:fixnum-vector
    #:required-string-position
    #:plain-string-p
    #:simd-count-u8-sap

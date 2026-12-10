@@ -103,6 +103,20 @@ for LC_ALL in C C.UTF-8; do
         check $opts 'line 1[0-9]*0 ' big
     done
     check -C x abc text
+
+    printf 'abc abcabc abc_ x-abc.abc\nfoobar foo bar\naaa aa a\n\n' > words
+    for opts in -w -x -o '-o -b' '-o -n' '-w -o' '-x -o' '-w -c' '-x -v' \
+                '-w -i' '-o -v' '-w -v -n' '-o -c' '-o -C1' '-w -m 1'; do
+        for pattern in abc 'a*' 'fo*' 'a\|abc' 'x*' '' 'aa' '^a' 'c$' '.' \
+                       'déf' 'ß' 'straße ß'; do
+            check $opts "$pattern" words uni
+        done
+        check $opts 'abc\|xyz abc' text
+        check $opts -e foo -e foobar -e bar words
+        check $opts -E 'a|ab|abc|bc' words
+        check $opts -F -e 'a.c' -e abc words text
+        check $opts line big
+    done
 done
 
 echo "$passed checks passed, $failed failed"
