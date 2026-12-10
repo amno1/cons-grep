@@ -31,6 +31,8 @@
   (fixed nil :type boolean)
   ;; -r, or -R which follows the links it finds
   (recurse nil :type (member nil :plain :follow))
+  ;; --include and --exclude, as given: (include-p . glob octets)
+  (filters nil :type list)
   ;; the files being searched were found in a directory
   (walking nil :type boolean)
   (word nil :type boolean)
@@ -74,6 +76,8 @@
     ("no-messages" #\s)
     ("files-with-matches" #\l)
     ("files-without-match" #\L)
+    ("include" :required :include)
+    ("exclude" :required :exclude)
     ("max-count" :required #\m)
     ("before-context" :required #\B)
     ("after-context" :required #\A)
@@ -101,6 +105,8 @@ With no FILE, or when FILE is -, read standard input.
   -o, --only-matching       show only the parts of lines that match
   -r, --recursive           read all files under each directory
   -R, --dereference-recursive  likewise, following all symbolic links
+      --include=GLOB        search only files that match GLOB
+      --exclude=GLOB        skip files that match GLOB
   -c, --count               print only a count of selected lines per FILE
   -n, --line-number         print line number with output lines
   -b, --byte-offset         print the byte offset with output lines
@@ -169,6 +175,11 @@ Exit status is 0 if any line is selected, 1 otherwise, 2 on error.
   (setf (config-patterns config) (append (config-patterns config) patterns)
         (config-patterns-given config) t))
 
+(defun %add-filter (config include glob)
+  (setf (config-filters config)
+        (append (config-filters config)
+                (list (cons include (%c-bytes glob))))))
+
 (defun %apply-output-option (config key value)
   (case key
     (#\b (setf (config-byte-offsets config) t))
@@ -199,6 +210,8 @@ Exit status is 0 if any line is selected, 1 otherwise, 2 on error.
     (#\R (setf (config-recurse config) :follow))
     (#\w (setf (config-word config) t))
     (#\x (setf (config-whole-line config) t))
+    (:include (%add-filter config t value))
+    (:exclude (%add-filter config nil value))
     (#\o (setf (config-only-matching config) t))
     (#\e (%add-patterns config (%split-lines value)))
     (#\f (%add-patterns config (%file-patterns value)))

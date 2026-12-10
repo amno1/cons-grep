@@ -268,6 +268,40 @@ apart from other files.  NIL if there is no status."
         ((and (= type +type-link+) (not follow)) :link)
         (t (%kind path follow))))
 
+(defun %c-bytes (string)
+  "STRING as a C string."
+  (sb-ext:string-to-octets string :null-terminate t))
+
+(defun %glob-matches-p (glob name)
+  "True if the file name pattern GLOB matches NAME; both are C strings."
+  (declare (type (simple-array (unsigned-byte 8) (*)) glob)
+           (type (simple-array (unsigned-byte 8) (*)) name))
+  (sb-sys:with-pinned-objects (glob name)
+    (zerop (%fnmatch (sb-sys:vector-sap glob) (sb-sys:vector-sap name) 0))))
+
+(defun %suffixes (path)
+  "PATH, and each part of it that starts after a slash."
+  (cons path
+        (loop for i from 0 below (1- (length path))
+              when (and (char= (char path i) #\/)
+                        (char/= (char path (1+ i)) #\/))
+                collect (subseq path (1+ i)))))
+
+(defun %skipped-p (config names)
+  "True if the filters of CONFIG leave out the file known by NAMES.
+
+The last filter to match decides.  If none does, the file is left out only
+when the first filter is an --include."
+  (let* ((filters (config-filters config))
+         (skipped (car (first filters))))
+    (when filters
+      (loop with bytes = (mapcar #'%c-bytes names)
+            for (include . glob) in filters
+            when (loop for name in bytes
+                       thereis (%glob-matches-p glob name))
+              do (setf skipped (not include))))
+    skipped))
+
 (defun %walk (config directory seen visit)
   "Call VISIT on each file under DIRECTORY, NIL being the current one.
 
@@ -283,7 +317,11 @@ if something could not be read."
             for path = (%child directory name)
             do (multiple-value-bind (kind identity)
                    (%entry-kind path type follow)
-                 (case kind
+                 ;; the filters are for files, not directories
+                 (case (if (and (not (eq kind :directory))
+                                (%skipped-p config (list name)))
+                           :skipped
+                           kind)
                    (:file (unless (funcall visit path)
                             (setf ok nil)))
                    (:directory

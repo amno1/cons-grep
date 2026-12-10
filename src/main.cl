@@ -160,6 +160,14 @@
             (unwind-protect (%grep-open config matcher out file fd)
               (%close fd))))))
 
+(defun %skipped-operand-p (config operand)
+  "True if the filters leave out OPERAND, named on the command line."
+  (and (config-filters config)
+       operand
+       (string/= operand "-")
+       (member (%kind operand t) '(:file :other))
+       (%skipped-p config (%suffixes operand))))
+
 (defun %grep-operand (config matcher out operand record)
   "Search OPERAND, or the files under it, giving RECORD each result.
 
@@ -177,7 +185,8 @@ OPERAND is NIL for the current directory, whose name is not written."
                                   (%grep-file config matcher out path))))
           (funcall record nil))
         (setf (config-walking config) nil))
-      (funcall record (%grep-file config matcher out operand))))
+      (unless (%skipped-operand-p config operand)
+        (funcall record (%grep-file config matcher out operand)))))
 
 (defun %nothing-p (config)
   "True if no line can be selected, whatever is in the files."

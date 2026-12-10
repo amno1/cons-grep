@@ -33,6 +33,7 @@
    #:usage-failure
    #:utf8-locale-p
    #:%open
+   #:%fnmatch
    #:%fdopendir
    #:%readdir
    #:%closedir

@@ -130,6 +130,26 @@ for LC_ALL in C C.UTF-8; do
     check -R abc tree/c
     rm tree/c/up
 
+    # --include and --exclude; the globs are not for the shell
+    printf 'abc\n' > tree/a/x.c
+    printf 'abc\n' > tree/c/y.h
+    mkdir -p tree/dir.c
+    printf 'abc\n' > tree/dir.c/inside
+    set -f
+    for opts in '--include=*.c' '--exclude=*.c' '--include=*.c --exclude=x*' \
+                '--exclude=x* --include=*.c' '--include=c/*.h' \
+                '--exclude=deep --exclude=oth?r' '--exclude=a' \
+                '--include=*link' '--exclude=dangling' '--include=[xy].?'; do
+        for flags in -r -R '-r -c' '-r -L'; do
+            check $flags $opts abc tree
+        done
+        check $opts abc tree/a/x.c tree/c/y.h tree/a/b/deep
+        check -c $opts abc tree/a/x.c missing
+        check -r $opts abc tree/dir.c tree/a
+    done
+    check '--exclude=*' abc
+    set +f
+
     printf 'abc abcabc abc_ x-abc.abc\nfoobar foo bar\naaa aa a\n\n' > words
     for opts in -w -x -o '-o -b' '-o -n' '-w -o' '-x -o' '-w -c' '-x -v' \
                 '-w -i' '-o -v' '-w -v -n' '-o -c' '-o -C1' '-w -m 1'; do
