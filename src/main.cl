@@ -267,8 +267,10 @@ OPERAND is NIL for the current directory, whose name is not written."
 
 (defun %search-at-once (config matcher out record)
   "Search the files of CONFIG in several threads."
+  ;; large files are split between as many, which was faster than more
+  (setf (config-threads config) (%file-threads))
   (%run-queue
-   (%file-threads)
+   (config-threads config)
    (lambda (ring)
      (let ((*say* (lambda (text) (%put ring :message :message text))))
        (%search-operands
