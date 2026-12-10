@@ -21,10 +21,10 @@ awk 'BEGIN { for (i = 1; i <= 30000; i++) printf "0123456789";
 
 # check ARGS...: output, exit status and whether anything went to stderr
 check () {
-    "$gnu" "$@" < text > want 2> want-err; ws=$?
-    "$ours" "$@" < text > got 2> got-err; gs=$?
-    we=$(test -s want-err && echo err); ge=$(test -s got-err && echo err)
-    if cmp -s want got && [ "$ws $we" = "$gs $ge" ]; then
+    "$gnu" "$@" < "$dir/text" > "$dir/want" 2> "$dir/want-err"; ws=$?
+    "$ours" "$@" < "$dir/text" > "$dir/got" 2> "$dir/got-err"; gs=$?
+    we=$(test -s "$dir/want-err" && echo err); ge=$(test -s "$dir/got-err" && echo err)
+    if cmp -s "$dir/want" "$dir/got" && [ "$ws $we" = "$gs $ge" ]; then
         passed=$((passed + 1))
     else
         failed=$((failed + 1))
@@ -103,6 +103,32 @@ for LC_ALL in C C.UTF-8; do
         check $opts 'line 1[0-9]*0 ' big
     done
     check -C x abc text
+    mkdir -p tree/a/b tree/c
+    printf 'abc\nzz\n' > tree/a/b/deep
+    printf 'xyz\nabc\n' > tree/c/other
+    printf 'abc\0\n' > tree/c/bin
+    : > tree/empty
+    ln -sf ../c tree/a/link
+    ln -sf ../c/other tree/a/file-link
+    ln -sf nowhere tree/a/dangling
+    ln -sfn tree treelink
+    for opts in -r -R '-r -n' '-r -c' '-r -l' '-r -L' '-r -h' '-R -s' \
+                '-r -q' '-r -o -b' '-r -C1' '-r -m 1'; do
+        check $opts abc tree
+        check $opts abc tree/ text
+        check $opts abc treelink
+        check $opts nomatch tree
+    done
+    check -r abc text
+    check -r abc missing
+    cd tree
+    check -r abc
+    check -R -l abc
+    check -r abc .
+    cd ..
+    ln -sfn .. tree/c/up
+    check -R abc tree/c
+    rm tree/c/up
 
     printf 'abc abcabc abc_ x-abc.abc\nfoobar foo bar\naaa aa a\n\n' > words
     for opts in -w -x -o '-o -b' '-o -n' '-w -o' '-x -o' '-w -c' '-x -v' \

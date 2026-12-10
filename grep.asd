@@ -69,4 +69,5 @@
                 :serial t
                 :components ((src "packages")
                              (src "cli-options")
+                             (src "walk")
                              (src "main")))))

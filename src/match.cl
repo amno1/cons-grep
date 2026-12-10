@@ -277,6 +277,10 @@ the one at START, and how many lines that is."
   (declare (type fixnum start end))
   (when (>= (incf (matcher-selected matcher)) (matcher-max-count matcher))
     (setf (matcher-done matcher) t))
+  ;; GNU separates what follows from a binary file's group too
+  (when (and (matcher-context matcher) (matcher-binary matcher)
+             (%muted-p matcher))
+    (setf (matcher-grouped matcher) t))
   (unless (%muted-p matcher)
     (when (matcher-context matcher)
       (%write-before matcher out sap start))

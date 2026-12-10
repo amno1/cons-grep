@@ -29,6 +29,10 @@
   (line-numbers nil :type boolean)
   (byte-offsets nil :type boolean)
   (fixed nil :type boolean)
+  ;; -r, or -R which follows the links it finds
+  (recurse nil :type (member nil :plain :follow))
+  ;; the files being searched were found in a directory
+  (walking nil :type boolean)
   (word nil :type boolean)
   (whole-line nil :type boolean)
   (only-matching nil :type boolean)
@@ -60,6 +64,8 @@
     ("fixed-strings" #\F)
     ("file" :required #\f)
     ("byte-offset" #\b)
+    ("recursive" #\r)
+    ("dereference-recursive" #\R)
     ("word-regexp" #\w)
     ("line-regexp" #\x)
     ("only-matching" #\o)
@@ -93,6 +99,8 @@ With no FILE, or when FILE is -, read standard input.
   -w, --word-regexp         match only whole words
   -x, --line-regexp         match only whole lines
   -o, --only-matching       show only the parts of lines that match
+  -r, --recursive           read all files under each directory
+  -R, --dereference-recursive  likewise, following all symbolic links
   -c, --count               print only a count of selected lines per FILE
   -n, --line-number         print line number with output lines
   -b, --byte-offset         print the byte offset with output lines
@@ -187,6 +195,8 @@ Exit status is 0 if any line is selected, 1 otherwise, 2 on error.
     (#\G (setf (config-dialect config) :bre))
     (#\E (setf (config-dialect config) :ere))
     (#\F (setf (config-fixed config) t))
+    (#\r (setf (config-recurse config) :plain))
+    (#\R (setf (config-recurse config) :follow))
     (#\w (setf (config-word config) t))
     (#\x (setf (config-whole-line config) t))
     (#\o (setf (config-only-matching config) t))
@@ -205,7 +215,7 @@ Exit status is 0 if any line is selected, 1 otherwise, 2 on error.
   "Return the configuration that the arguments ARGV ask for."
   (let* ((config (make-config))
          (operands (with-cli-args (argv :long *long-options*
-                                        :short "GEFe:f:iyvcnwxobqslLm:B:A:C:aIHh0123456789"
+                                        :short "GEFe:f:iyvcnwxorRbqslLm:B:A:C:aIHh0123456789"
                                         :fail #'usage-failure
                                         :key key
                                         :value value)
@@ -222,7 +232,8 @@ Exit status is 0 if any line is selected, 1 otherwise, 2 on error.
           (setf (config-before config) digits))
         (unless (config-after config)
           (setf (config-after config) digits))))
-    (setf (config-files config) (or operands (list "-")))
+    (setf (config-files config)
+          (or operands (list (if (config-recurse config) nil "-"))))
     config))
 
 ;;; cli-options.cl ends here

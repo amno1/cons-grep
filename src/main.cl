@@ -119,7 +119,8 @@
   (case (config-names config)
     (:always t)
     (:never nil)
-    (t (not (null (rest (config-files config)))))))
+    (t (or (config-walking config)
+           (not (null (rest (config-files config))))))))
 
 (defun %threads ()
   "How many threads to search with: GREP_THREADS, or one for each processor."
@@ -159,6 +160,25 @@
             (unwind-protect (%grep-open config matcher out file fd)
               (%close fd))))))
 
+(defun %grep-operand (config matcher out operand record)
+  "Search OPERAND, or the files under it, giving RECORD each result.
+
+OPERAND is NIL for the current directory, whose name is not written."
+  (if (and (config-recurse config)
+           (or (null operand)
+               (and (string/= operand "-")
+                    (eq (%kind operand t) :directory))))
+      (progn
+        (setf (config-walking config) t)
+        (unless (%walk config operand
+                       (list (nth-value 1 (%kind (or operand ".") t)))
+                       (lambda (path)
+                         (funcall record
+                                  (%grep-file config matcher out path))))
+          (funcall record nil))
+        (setf (config-walking config) nil))
+      (funcall record (%grep-file config matcher out operand))))
+
 (defun %nothing-p (config)
   "True if no line can be selected, whatever is in the files."
   (and (config-invert config)
@@ -170,17 +190,20 @@
   "Search the files of CONFIG; return the exit status."
   (when (or (%nothing-p config) (eql (config-max-count config) 0))
     (return-from %run 1))
-  (let ((matcher (%matcher config))
-        (out (make-output))
-        (selected nil)
-        (failed nil))
-    (dolist (file (config-files config))
-      (let ((count (%grep-file config matcher out file)))
-        (cond ((null count) (setf failed t))
-              ((plusp count)
-               (setf selected t)
-               (when (config-quiet config)
-                 (return-from %run 0))))))
+  (let* ((matcher (%matcher config))
+         (out (make-output))
+         (selected nil)
+         (failed nil)
+         (record (lambda (count)
+                   (cond ((null count) (setf failed t))
+                         ((plusp count)
+                          (setf selected t)
+                          (when (config-quiet config)
+                            (return-from %run 0))))
+                   ;; whether the file could be searched
+                   (and count t))))
+    (dolist (operand (config-files config))
+      (%grep-operand config matcher out operand record))
     (cond (failed 2)
           (selected 0)
           (t 1))))

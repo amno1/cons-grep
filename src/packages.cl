@@ -33,6 +33,13 @@
    #:usage-failure
    #:utf8-locale-p
    #:%open
+   #:%fdopendir
+   #:%readdir
+   #:%closedir
+   #:with-file-status
+   #:st-mode
+   #:st-dev
+   #:st-ino
    #:%close
    #:errno
    #:strerror))
