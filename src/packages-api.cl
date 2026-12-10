@@ -24,6 +24,7 @@
    #:make-regexp-registers
    #:search-sap
    #:required-string-position
+   #:plain-string-p
    #:simd-count-u8-sap
    #:simd-find-u8-sap-forward
    #:simd-find-u8-sap-backward)

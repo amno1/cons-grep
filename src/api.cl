@@ -81,6 +81,8 @@
   (regexps nil :type list)
   (registers nil :type list)
   (invert nil :type boolean)
+  ;; the one regexp is a string, so finding it is the match
+  (plain nil :type boolean)
   (count-only nil :type boolean)
   (line-numbers nil :type boolean)
   ;; written before each line, or nil
@@ -100,6 +102,8 @@
     (%make-matcher :regexps regexps
                    :registers (mapcar #'make-regexp-registers regexps)
                    :invert (and invert t)
+                   :plain (and (null (rest regexps))
+                               (plain-string-p (first regexps)))
                    :count-only (and count-only t)
                    :line-numbers (and line-numbers t))))
 
@@ -160,8 +164,9 @@
                  (return)))
              (let* ((newline (simd-find-u8-sap-forward sap pos end +newline+))
                     (stop (if (< newline 0) end newline))
-                    (found (and (not (and only (>= hit stop)))
-                                (%line-matches-p matcher sap pos stop))))
+                    (found (cond ((and only (>= hit stop)) nil)
+                                 ((and only (matcher-plain matcher)) t)
+                                 (t (%line-matches-p matcher sap pos stop)))))
                (declare (type fixnum newline stop))
                (when (if (matcher-invert matcher) (not found) found)
                  (%select matcher out sap pos stop))
