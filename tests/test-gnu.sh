@@ -203,7 +203,8 @@ for LC_ALL in C C.UTF-8; do
     awk 'BEGIN { for (i = 0; i < 40000; i++)
                      printf "line %d abc abc x%d %s\n", i, i % 7,
                          (i % 997 ? "y" : "zz") }' > tall
-    for pattern in '(abc )+x3' '([a-z]+ )+zz' 'a.*b.*zz' '(b|c)+ x[0-9]+ z+$'; do
+    for pattern in '(abc )+x3' '([a-z]+ )+zz' 'a.*b.*zz' '(b|c)+ x[0-9]+ z+$' \
+            '[a-z]{3} x[0-9] zz$' '(abc ){2}x[3-5]' '.{12}zz'; do
         for opts in -c -n '-n -m 5'; do
             check -E $opts "$pattern" tall
         done
