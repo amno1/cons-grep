@@ -54,6 +54,8 @@
   ;; of the DFA, and the bytes left before they are timed again
   (trial nil :type (or null (simple-array fixnum (4))))
   (settled 0 :type fixnum)
+  ;; reads back from the string every match ends with, or nil
+  (suffix nil :type (or null suffix-check))
   ;; nil unless --color
   (colors nil :type (or null colors))
   ;; the regexps that tell where the longest match is, for those four
@@ -95,6 +97,12 @@ whenever one can, else :AUTO."
             (and (not invert) (eq use :scan))
             (and (not invert) (eq use :auto)))))
 
+(defun %suffix-use (regexp)
+  "Return a check that reads back from the end of a match of REGEXP, if it
+repeats something and so may be costly to try at every position."
+  (and (regexp-repeats-p regexp)
+       (make-suffix-check regexp)))
+
 (defun %make-trial ()
   "A trial that has not begun."
   (make-array 4 :element-type 'fixnum :initial-element 0))
@@ -118,7 +126,8 @@ whenever one can, else :AUTO."
       (when machine
         (setf (matcher-dfa matcher) machine
               (matcher-scan matcher) (and scan t)
-              (matcher-trial matcher) (and try (%make-trial)))))
+              (matcher-trial matcher) (and try (%make-trial))
+              (matcher-suffix matcher) (%suffix-use (first regexps)))))
     matcher))
 
 (defun %matcher-without-dfa (patterns dialect case-fold utf8 invert
@@ -245,7 +254,9 @@ SAP[START..END) cannot match."
         (eql found end)))))
 
 (defun %line-matches-p (matcher sap start end)
-  (and (not (%ruled-out-p matcher sap start end))
+  (and (let ((suffix (matcher-suffix matcher)))
+         (or (not suffix) (suffix-may-match-p suffix sap start end)))
+       (not (%ruled-out-p matcher sap start end))
        (loop for regexp in (matcher-regexps matcher)
              for registers in (matcher-registers matcher)
                thereis (search-sap regexp sap start end start end end

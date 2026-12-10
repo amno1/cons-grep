@@ -49,6 +49,9 @@
           (matcher-buffer clone) nil
           (matcher-trial clone) (and (matcher-trial matcher) (%make-trial))
           (matcher-settled clone) 0
+          (matcher-suffix clone) (and (matcher-suffix matcher)
+                                      (make-suffix-check
+                                       (first (matcher-regexps matcher))))
           (matcher-dfa clone) (and (matcher-dfa matcher)
                                    (make-line-dfa
                                     (first (matcher-regexps matcher)))))

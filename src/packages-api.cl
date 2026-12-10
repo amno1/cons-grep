@@ -33,6 +33,9 @@
    #:line-dfa
    #:make-line-dfa
    #:dfa-search
+   #:suffix-check
+   #:make-suffix-check
+   #:suffix-may-match-p
    #:regexp-repeats-p
    #:simd-count-u8-sap
    #:simd-replace-u8-sap

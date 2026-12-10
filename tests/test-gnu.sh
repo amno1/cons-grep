@@ -204,7 +204,8 @@ for LC_ALL in C C.UTF-8; do
                      printf "line %d abc abc x%d %s\n", i, i % 7,
                          (i % 997 ? "y" : "zz") }' > tall
     for pattern in '(abc )+x3' '([a-z]+ )+zz' 'a.*b.*zz' '(b|c)+ x[0-9]+ z+$' \
-            '[a-z]{3} x[0-9] zz$' '(abc ){2}x[3-5]' '.{12}zz'; do
+            '[a-z]{3} x[0-9] zz$' '(abc ){2}x[3-5]' '.{12}zz' \
+            '.{20}x[0-9]' '[a-c ]+x3 y$' '\\<a.{2,}zz\\>'; do
         for opts in -c -n '-n -m 5'; do
             check -E $opts "$pattern" tall
         done
