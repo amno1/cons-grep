@@ -31,9 +31,9 @@
   (fixed nil :type boolean)
   ;; -r, or -R which follows the links it finds
   (recurse nil :type (member nil :plain :follow))
-  ;; --include and --exclude, as given: (include-p . glob octets)
+  ;; --include and --exclude, as given: (include-p . compiled glob)
   (filters nil :type list)
-  ;; --exclude-dir, as glob octets
+  ;; --exclude-dir, as compiled globs
   (dir-filters nil :type list)
   ;; how many threads may search
   (threads 1 :type fixnum)
@@ -188,10 +188,10 @@ Exit status is 0 if any line is selected, 1 otherwise, 2 on error.
 (defun %add-filter (config include glob)
   (setf (config-filters config)
         (append (config-filters config)
-                (list (cons include (%c-bytes glob))))))
+                (list (cons include (%compile-glob glob))))))
 
 (defun %add-dir-filter (config glob)
-  (push (%c-bytes (string-right-trim "/" glob))
+  (push (%compile-glob (string-right-trim "/" glob))
         (config-dir-filters config)))
 
 (defun %color-when (value)

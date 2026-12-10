@@ -148,6 +148,11 @@ for LC_ALL in C C.UTF-8; do
         check -r $opts abc tree/dir.c tree/a
     done
     check '--exclude=*' abc
+    for glob in 'x.c' 'tree*' '*.c' '*' '' 'x*c' 'de?p' '[d]eep' '\x.c' 'a/x.c'; do
+        check -r "--include=$glob" abc tree
+        check -r "--exclude=$glob" abc tree
+        check "--exclude=$glob" abc tree/a/x.c tree/c/y.h
+    done
 
     # --exclude-dir; without an operand the current directory is searched
     mkdir -p tree/skip tree/c/skip tree/.hidden
