@@ -48,6 +48,8 @@
   ;; a match has to be a word, or the whole line; matches alone are written
   (word nil :type boolean)
   (whole nil :type boolean)
+  ;; the patterns are strings, which changes what -w looks back at
+  (fixed nil :type boolean)
   (only nil :type boolean)
   ;; tells which lines may match, or nil.  It scans for them if SCAN, and
   ;; otherwise is shown the long lines before they are matched.
@@ -198,7 +200,7 @@ regexps of DIALECT, or strings to be taken as they are if FIXED."
         (when (matcher-ending matcher)
           (setf (matcher-scan matcher) t
                 (matcher-trial matcher) nil))))
-
+    (setf (matcher-fixed matcher) (and fixed t))
     matcher))
 
 (defun %ending-use (regexp)
@@ -309,6 +311,10 @@ being where the longest ends, or NIL."
 in the line SAP[BEG..END), or NIL."
   (declare (type fixnum beg from end))
   (loop
+    ;; GNU looks for the word before a string no further back than where
+    ;; the search began, and before a regexp's match to the line's start
+    with resume of-type fixnum = (if (matcher-fixed matcher) from beg)
+    do
     (multiple-value-bind (at to)
         (%search-by matcher regexp registers sap beg from end)
       (declare (type (or null fixnum) at to))
@@ -319,7 +325,7 @@ in the line SAP[BEG..END), or NIL."
              (return (and (= at beg) (= to end) (values at to))))
             ((not (matcher-word matcher))
              (return (values at to))))
-      (let ((word-end (and (not (%word-before-p matcher sap beg at))
+      (let ((word-end (and (not (%word-before-p matcher sap resume at))
                            (%word-end matcher regexp registers
                                       sap beg at to end))))
         (when word-end
