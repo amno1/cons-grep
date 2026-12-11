@@ -14,58 +14,15 @@
 ;;; You should have received a copy of the GNU General Public License
 ;;; along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+;;; Commentary:
+
+;;; The command line: the options, --help and --version.
+
 ;;; Code:
 
 (in-package :grep)
 
 (declaim (optimize (speed 3) (safety 1)))
-
-(defstruct (config (:copier nil))
-  (action :run :type (member :run :help :version :refused))
-  (dialect :bre :type (member :bre :ere))
-  (case-fold nil :type boolean)
-  (invert nil :type boolean)
-  (count-only nil :type boolean)
-  (line-numbers nil :type boolean)
-  (byte-offsets nil :type boolean)
-  (fixed nil :type boolean)
-  ;; -r, or -R which follows the links it finds
-  (recurse nil :type (member nil :plain :follow))
-  ;; --include and --exclude, as given: (include-p . compiled glob)
-  (filters nil :type list)
-  ;; --exclude-dir, as compiled globs
-  (dir-filters nil :type list)
-  ;; how many threads may search
-  (threads 1 :type fixnum)
-  (word nil :type boolean)
-  (whole-line nil :type boolean)
-  (only-matching nil :type boolean)
-  ;; when --color colors, or nil for never
-  (color nil :type (member nil :always :auto))
-  (quiet nil :type boolean)
-  (no-messages nil :type boolean)
-  ;; nil, or :with or :without matches, for the names to list
-  (list nil :type (member nil :with :without))
-  (max-count nil :type (or null fixnum))
-  (before nil :type (or null fixnum))
-  (after nil :type (or null fixnum))
-  ;; digits of -NUM
-  (digits nil :type (or null fixnum))
-  (text :binary :type (member :binary :text :without-match))
-  ;; -e or -f has given the patterns, which may be none
-  (patterns-given nil :type boolean)
-  ;; :always, :never, or :several for more than one file
-  (names :several :type (member :always :never :several))
-  (patterns nil :type list)
-  ;; what standard input is called, or nil for the usual
-  (label nil :type (or null string))
-  (group-separator "--" :type (or null string))
-  (null-names nil :type boolean)
-  (initial-tab nil :type boolean)
-  ;; -d skip, and -D, which when nil reads the devices that are named only
-  (skip-directories nil :type boolean)
-  (devices nil :type (member nil :read :skip))
-  (files nil :type list))
 
 (defparameter *long-options*
   '(("basic-regexp" #\G)
@@ -115,7 +72,11 @@
     ("help" :help)
     ("version" :version)))
 
-(defun print-help (stream)
+(defparameter *short-options*
+  "GEFe:f:d:D:iyvcnwxorRbqslLm:B:A:C:aIHhVUZT0123456789")
+
+(defun print-help (&optional (stream *standard-output*))
+  "Write the --help text to STREAM."
   (write-string "Usage: grep [OPTION]... PATTERNS [FILE]...
 Search for PATTERNS in each FILE.
 With no FILE, or when FILE is -, read standard input.
@@ -170,6 +131,10 @@ With no FILE, or when FILE is -, read standard input.
 
 Exit status is 0 if any line is selected, 1 otherwise, 2 on error.
 " stream))
+
+(defun print-version (&optional (stream *standard-output*))
+  "Write the --version text to STREAM."
+  (write-line "grep (CL consutils) 0.1.0" stream))
 
 (defun %file-string (file)
   "What FILE holds, one character for each byte; - is standard input."
@@ -333,17 +298,17 @@ Exit status is 0 if any line is selected, 1 otherwise, 2 on error.
     ((:help :version) (setf (config-action config) key))
     (t (%apply-output-option config key value))))
 
-(defun parse-cli (argv)
+(defun parse-cli-args (argv)
   "Return the configuration that the arguments ARGV ask for."
   (let* ((config (make-config))
          (operands (with-cli-args (argv :long *long-options*
-                                        :short "GEFe:f:d:D:iyvcnwxorRbqslLm:B:A:C:aIHhVUZT0123456789"
+                                        :short *short-options*
                                         :fail #'usage-failure
                                         :key key
                                         :value value)
                      (t (%apply-option config key value)
                         (unless (eq (config-action config) :run)
-                          (return-from parse-cli config))))))
+                          (return-from parse-cli-args config))))))
     (unless (config-patterns-given config)
       (unless operands
         (usage-failure "no pattern given"))

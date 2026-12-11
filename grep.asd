@@ -51,6 +51,7 @@
   :components ((:module "src"
                 :serial t
                 :components ((src "packages-api")
+                             (src "common")
                              (src "output")
                              (src "color")
                              (src "match")
@@ -72,4 +73,5 @@
                              (src "cli-options")
                              (src "walk")
                              (src "queue")
+                             (src "driver")
                              (src "main")))))

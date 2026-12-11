@@ -16,16 +16,13 @@
 
 ;;; Commentary:
 
-;;; The bytes that are to be written, and the constants all files use.
+;;; The bytes that are to be written.
 
 ;;; Code:
 
 (in-package :grep.api)
 
 (declaim (optimize (speed 3) (safety 1)))
-
-(defconstant +newline+ 10)
-(defconstant +buffer-size+ (* 128 1024))
 
 ;;; Output
 

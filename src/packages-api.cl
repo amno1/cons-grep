@@ -61,6 +61,45 @@
   (:import-from #:consutils.pool
    #:run-parallel)
   (:export
+   ;; Configuration
+   #:config
+   #:make-config
+   #:config-action
+   #:config-dialect
+   #:config-case-fold
+   #:config-invert
+   #:config-count-only
+   #:config-line-numbers
+   #:config-byte-offsets
+   #:config-fixed
+   #:config-recurse
+   #:config-filters
+   #:config-dir-filters
+   #:config-threads
+   #:config-word
+   #:config-whole-line
+   #:config-only-matching
+   #:config-color
+   #:config-quiet
+   #:config-no-messages
+   #:config-list
+   #:config-max-count
+   #:config-before
+   #:config-after
+   #:config-digits
+   #:config-text
+   #:config-patterns-given
+   #:config-names
+   #:config-patterns
+   #:config-label
+   #:config-group-separator
+   #:config-null-names
+   #:config-initial-tab
+   #:config-skip-directories
+   #:config-devices
+   #:config-files
+
+   ;; Searching
    #:matcher
    #:make-matcher
    #:matcher-selected

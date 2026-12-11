@@ -45,6 +45,13 @@
    #:st-ino
    #:%close
    #:errno
-   #:strerror))
+   #:strerror
+   #:with-help-and-version)
+  (:export
+   #:parse-cli-args
+   #:print-help
+   #:print-version
+   #:run
+   #:main))
 
 ;;; packages.cl ends here
