@@ -513,17 +513,25 @@ that may match next at HIT, or nil; HIT is END if it matches nowhere."
 (defconstant +retry+ (* 16 1024 1024)
   "The bytes a choice holds for, as what is searched may change.")
 
+(defconstant +slice+ (* 16 1024)
+  "The bytes of one timed piece, and the least a side is judged on.")
+
 (defun %settle (matcher)
-  "Keep the faster of the engine and the DFA, if both have been timed enough."
+  "Keep the faster of the engine and the DFA, if enough has been timed."
   (let ((trial (matcher-trial matcher)))
     (when (and trial
-               (>= (aref trial 0) +sample+)
-               (>= (aref trial 2) +sample+))
-      ;; time per byte, without dividing
-      (setf (matcher-scan matcher) (< (* (aref trial 3) (aref trial 0))
-                                      (* (aref trial 1) (aref trial 2)))
-            (matcher-settled matcher) +retry+)
-      (fill trial 0))))
+               (>= (aref trial 0) +slice+)
+               (>= (aref trial 2) +slice+))
+      ;; times per byte, without dividing
+      (let ((engine (* (aref trial 1) (aref trial 2)))
+            (dfa (* (aref trial 3) (aref trial 0))))
+        ;; an engine far behind is too costly to time any further
+        (when (or (> engine (* 4 dfa))
+                  (and (>= (aref trial 0) +sample+)
+                       (>= (aref trial 2) +sample+)))
+          (setf (matcher-scan matcher) (< dfa engine)
+                (matcher-settled matcher) +retry+)
+          (fill trial 0))))))
 
 (declaim (inline %nanoseconds))
 (defun %nanoseconds ()
@@ -550,15 +558,32 @@ has been given fewer bytes, and time it."
     (when (matcher-dfa matcher)
       (%settle matcher))))
 
+(defun %slice-end (sap start end)
+  "Where the line ends that is +SLICE+ bytes or more past START, or END."
+  (declare (type sb-sys:system-area-pointer sap)
+           (type fixnum start end))
+  (if (<= (- end start) +slice+)
+      end
+      (let ((newline (simd-find-u8-sap-forward sap (+ start +slice+) end
+                                               +newline+)))
+        (declare (type fixnum newline))
+        (if (< newline 0) end (1+ newline)))))
+
 (defun %scan-lines (matcher out sap start end)
   "Match the lines of SAP[START..END), the last of which may lack its newline."
   (declare (type fixnum start end))
-  (cond ((not (and (matcher-trial matcher) (matcher-dfa matcher)))
-         (%scan-range matcher out sap start end))
-        ((plusp (matcher-settled matcher))
-         (decf (matcher-settled matcher) (- end start))
-         (%scan-range matcher out sap start end))
-        (t (%scan-on-trial matcher out sap start end))))
+  (loop
+    (cond ((not (and (matcher-trial matcher) (matcher-dfa matcher)))
+           (return (%scan-range matcher out sap start end)))
+          ((plusp (matcher-settled matcher))
+           (decf (matcher-settled matcher) (- end start))
+           (return (%scan-range matcher out sap start end))))
+    (let ((stop (%slice-end sap start end)))
+      (declare (type fixnum stop))
+      (%scan-on-trial matcher out sap start stop)
+      (when (= stop end)
+        (return))
+      (setf start stop))))
 
 (defun %scan-range (matcher out sap start end)
   "Do the work of %SCAN-LINES."
