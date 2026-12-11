@@ -87,3 +87,15 @@ beside Teddy, unrolled lists.  Before -> after (ms).
 
 Tried and dropped: lanes whenever the first three depths have rows (pr44145
 364 -> 494), and 1 MiB of rows (pr10000 101 -> 161, pn44145 216 -> 227).
+
+## Tried: 3-gram BNDM (one lane, strings of 5 bytes or more; not committed)
+
+HEAD / BNDM / rg, ms.  The review's figures are Salmela et al., "Multi-pattern
+string matching with q-grams".
+
+| set     | 63 MB           | tree          | build    |
+|---------|-----------------|---------------|----------|
+| pn1000  | 62 / 121 / 109  | 18 / 25 / 47  |          |
+| pn10000 | 148 / 200 / 163 | 29 / 32 / 27  | 16 -> 13 |
+| pn44145 | 204 / 229 / 263 | 66 / 47 / 63  | 40 -> 24 |
+| pr10000 | 98 / 175 / 162  | 55 / 53 / 131 |          |
