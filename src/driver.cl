@@ -27,9 +27,12 @@
 
 (defun %decode (string)
   "The characters of STRING, which has one character for each byte of UTF-8."
-  (sb-ext:octets-to-string
-   (map '(simple-array (unsigned-byte 8) (*)) #'char-code string)
-   :external-format '(:utf-8 :replacement #\?)))
+  (declare (type string string))
+  (if (every (lambda (c) (< (char-code c) 128)) string)
+      string
+      (sb-ext:octets-to-string
+       (map '(simple-array (unsigned-byte 8) (*)) #'char-code string)
+       :external-format '(:utf-8 :replacement #\?))))
 
 (defun %joinablep (pattern)
   "True if PATTERN means the same as one choice among several."
