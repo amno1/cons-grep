@@ -40,6 +40,8 @@
 
 (defun output-send (out fd)
   "Write what OUT holds to FD."
+  ;; a SAP is boxed for the call, once for each write
+  (declare (sb-ext:muffle-conditions sb-ext:compiler-note))
   (let ((buffer (output-buffer out)))
     (sb-sys:with-pinned-objects (buffer)
       (%write-all fd (sb-sys:vector-sap buffer) (output-fill out))))
@@ -70,8 +72,10 @@
 (defun output-bytes (out sap start end)
   "Add SAP[START..END) to OUT."
   (declare (type sb-sys:system-area-pointer sap)
-           (type fixnum start end))
-  (let ((n (- end start)))
+           (type fixnum start end)
+           ;; a SAP is boxed to write what the buffer cannot hold
+           (sb-ext:muffle-conditions sb-ext:compiler-note))
+  (let ((n (the fixnum (- end start))))
     (when (> n (- (length (output-buffer out)) (output-fill out)))
       (%make-room out n))
     (if (> n (length (output-buffer out)))
@@ -97,36 +101,39 @@
   (setf (aref (output-buffer out) (output-fill out)) byte)
   (incf (output-fill out)))
 
-(defmacro %put-chars (buffer fill string type)
-  "Store a byte for each character of STRING, which is of TYPE, in BUFFER
-from FILL on."
-  `(let ((chars ,string))
-     (declare (type ,type chars))
-     (loop for i fixnum below (length chars)
-           for at fixnum from ,fill
-           do (setf (aref ,buffer at)
-                    (logand (char-code (char chars i)) 255)))))
+(defmacro %put-chars (out chars type)
+  "Add to OUT a byte for each character of CHARS, which is of TYPE."
+  `(let* ((to ,out)
+          (from ,chars)
+          (buffer (output-buffer to))
+          (fill (output-fill to)))
+     (declare (type ,type from))
+     (cond ((<= (length from) (- (length buffer) fill))
+            (loop for i fixnum below (length from)
+                  for at fixnum from fill
+                  do (setf (aref buffer at)
+                           (logand (char-code (char from i)) 255)))
+            (setf (output-fill to) (+ fill (length from))))
+           ;; longer than the whole buffer
+           (t (loop for i fixnum below (length from)
+                    do (output-byte to (logand (char-code (char from i))
+                                               255)))))))
 
 (defun output-string (out string)
   "Add STRING, one byte for each character, to OUT."
   (declare (type string string))
-  (let ((n (length string)))
-    (when (> n (- (length (output-buffer out)) (output-fill out)))
-      (%make-room out n))
-    (let ((buffer (output-buffer out))
-          (fill (output-fill out)))
-      (cond ((> n (- (length buffer) fill))
-             ;; longer than the whole buffer
-             (loop for c across string
-                   do (output-byte out (logand (char-code c) 255))))
-            (t
-             (typecase string
-               ((simple-array character (*))
-                (%put-chars buffer fill string (simple-array character (*))))
-               (simple-base-string
-                (%put-chars buffer fill string simple-base-string))
-               (t (%put-chars buffer fill string string)))
-             (setf (output-fill out) (+ fill n)))))))
+  (let ((chars (if (typep string 'simple-string)
+                   string
+                   (coerce string 'simple-string))))
+    (declare (type simple-string chars))
+    (when (> (length chars)
+             (- (length (output-buffer out)) (output-fill out)))
+      (%make-room out (length chars)))
+    (typecase chars
+      ((simple-array character (*))
+       (%put-chars out chars (simple-array character (*))))
+      (simple-base-string
+       (%put-chars out chars simple-base-string)))))
 
 (defun output-decimal (out n)
   "Add the digits of the positive number N to OUT."
