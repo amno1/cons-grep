@@ -1,0 +1,31 @@
+# grep
+
+Everything not listed here is meant to work as in GNU `grep`; anything else
+that differs is a bug. As in all programs here, `--help` ends with this
+project's bug address, `--version` names this port, and messages are in English
+and quote with `'…'` in every locale.
+
+## Differences from GNU
+
+- `-P` (Perl regexps) and `-z` (NUL-terminated lines) are not supported.
+- `.` matches a byte that is not valid UTF-8, also in a UTF-8 locale.
+- A malformed interval such as `a{x` is an error, not literal text.
+- With a NUL byte in the middle of a file, GNU may print a few more lines
+  before saying that the file is binary.
+- `--line-buffered` and `-U` are accepted and change nothing: output is written
+  as input is read, and there are no carriage returns to keep.
+
+## About
+
+A GNU `grep` clone for SBCL, on the cons-rg regexp library. Large files and
+directory trees are searched with several threads. `GREP_THREADS` sets how
+many; `GREP_DFA=0` or `scan` turns the lazy DFA off or always scans with it.
+
+`tests/test-gnu.sh` compares output and exit status with GNU grep, and
+`tests/bench/bench.sh` times it against GNU grep and ripgrep.
+
+```
+make
+make test
+sh tests/bench/bench.sh
+```
