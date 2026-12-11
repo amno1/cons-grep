@@ -164,7 +164,12 @@ WORD and WHOLE are as for MAKE-MATCHER."
 regexps of DIALECT, or strings to be taken as they are if FIXED."
   (multiple-value-bind (matcher regexps)
       ;; many strings need no regexp
-      (let ((set (and fixed (make-string-set patterns :case-fold case-fold
+      (let* ((patterns (if (and fixed (not (or word whole only colors))
+                                (member "" patterns :test #'string=))
+                           ;; every line has the empty one, and no other counts
+                           (list "")
+                           patterns))
+             (set (and fixed (make-string-set patterns :case-fold case-fold
                                                       :utf8 utf8))))
         (multiple-value-bind (matcher regexps)
             (%matcher-without-dfa (cond (set nil)
@@ -277,7 +282,12 @@ regexps of DIALECT, or strings to be taken as they are if FIXED."
   "Where the first match at or after FROM begins and ends, or nil."
   (declare (type fixnum beg from end))
   (if (matcher-set matcher)
-      (string-set-next (matcher-set matcher) sap from end)
+      (if (matcher-whole matcher)
+          ;; a whole line can only be matched from its beginning
+          (let ((to (string-set-match (matcher-set matcher) sap from end)))
+            (declare (type fixnum to))
+            (and (>= to 0) (values from to)))
+          (string-set-next (matcher-set matcher) sap from end))
       (let ((at (search-sap regexp sap from end beg end end registers)))
         (and at (values at (aref (the fixnum-vector registers) 1))))))
 
