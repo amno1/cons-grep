@@ -32,10 +32,12 @@
    #:plain-string-p
    #:line-dfa
    #:make-line-dfa
+   #:fork-line-dfa
    #:dfa-search
    #:dfa-certain-p
    #:suffix-check
    #:make-suffix-check
+   #:fork-suffix-check
    #:suffix-may-match-p
    #:regexp-repeats-p
    #:simd-count-u8-sap

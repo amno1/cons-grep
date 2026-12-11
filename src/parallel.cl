@@ -50,11 +50,10 @@
           (matcher-trial clone) (and (matcher-trial matcher) (%make-trial))
           (matcher-settled clone) 0
           (matcher-suffix clone) (and (matcher-suffix matcher)
-                                      (make-suffix-check
-                                       (first (matcher-regexps matcher))))
+                                      (fork-suffix-check
+                                       (matcher-suffix matcher)))
           (matcher-dfa clone) (and (matcher-dfa matcher)
-                                   (make-line-dfa
-                                    (first (matcher-regexps matcher)))))
+                                   (fork-line-dfa (matcher-dfa matcher))))
     clone))
 
 (defun %large-file-size (fd)
@@ -214,16 +213,20 @@ if they are.  Return the number of the line after them."
     line))
 
 (defun %follow (parts)
-  "Give the matchers of all PARTS the choice between the engine and the DFA
-that the first has made, so that they need not each time both."
+  "Give the matchers of all PARTS what the first has found out: the choice
+between the engine and the DFA, and the states of its DFAs."
   (declare (type simple-vector parts))
   (let ((first (part-matcher (svref parts 0))))
     (loop for i of-type fixnum from 1 below (length parts)
           for matcher = (part-matcher (svref parts i))
           do (setf (matcher-scan matcher) (matcher-scan first)
                    (matcher-settled matcher) (matcher-settled first))
-             (unless (matcher-dfa first)
-               (setf (matcher-dfa matcher) nil)))))
+             (setf (matcher-dfa matcher)
+                   (and (matcher-dfa first)
+                        (fork-line-dfa (matcher-dfa first)))
+                   (matcher-suffix matcher)
+                   (and (matcher-suffix first)
+                        (fork-suffix-check (matcher-suffix first)))))))
 
 (defun %grep-parallel (matcher out fd size threads)
   "As the loop of GREP-FD, for the SIZE bytes of the regular file FD."
@@ -233,8 +236,8 @@ that the first has made, so that they need not each time both."
                                                  (clone-matcher matcher)))
                         'simple-vector))
          (scratch (make-array 4096 :element-type '(unsigned-byte 8)))
-         ;; a choice still to be made is made on one block alone
-         (batch (if (matcher-trial matcher) (subseq parts 0 1) parts))
+         ;; one block alone first, for the others to learn from
+         (batch (if (matcher-dfa matcher) (subseq parts 0 1) parts))
          (position 0)
          (line 1))
     (declare (type fixnum position line))
