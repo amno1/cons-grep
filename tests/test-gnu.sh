@@ -48,7 +48,8 @@ for LC_ALL in C C.UTF-8; do
             check $opts "$pattern" big
         done
     done
-    for pattern in 'a+' 'a{2}' '(abc|xyz)' 'ab?c' '[[:space:]]+[0-9]'; do
+    for pattern in 'a+' 'a{2}' '^a{,2}b' 'ab{,}c' 'a{,0}b' 'a{}' '(abc|xyz)' \
+                   'ab?c' '[[:space:]]+[0-9]'; do
         check -E "$pattern" text
         check -E -n -v "$pattern" text
         check -G "$pattern" text
