@@ -96,10 +96,29 @@
           (matcher-initial-tab matcher) (config-initial-tab config))
     matcher))
 
+(declaim (inline %nothingp))
+(defun %nothingp (config)
+  "True if no line can be selected, whatever is in the files."
+  (and (config-invert config)
+       (not (config-word config))
+       (not (config-whole-line config))
+       (member "" (config-patterns config) :test #'string=)))
+
+(defun %unopened-p (config)
+  "True if the files of CONFIG need not be opened, as for GNU grep."
+  (and (not (eq (config-list config) :without))
+       (or (eql (config-max-count config) 0)
+           (and (%nothingp config)
+                (every (lambda (pattern) (string= pattern ""))
+                       (config-patterns config))))))
+
 (defun %search-matcher (config)
   "The matcher of CONFIG, before what only concerns writing is set."
-  (let ((utf8 (utf8-locale-p)))
-    (make-matcher (%patterns config utf8)
+  (let ((utf8 (utf8-locale-p))
+        (nothing (%nothingp config)))
+    (make-matcher (if (and nothing (config-fixed config))
+                      nil
+                      (%patterns config utf8))
                   :dialect (%dialect config)
                   :fixed (config-fixed config)
                   :case-fold (config-case-fold config)
@@ -109,10 +128,11 @@
                   :byte-offsets (config-byte-offsets config)
                   :quiet (%silentp config)
                   ;; one selected line settles it for -q, -l and -L
-                  :max-count (if (or (config-quiet config)
-                                     (config-list config))
-                                 (min 1 (or (config-max-count config) 1))
-                                 (config-max-count config))
+                  :max-count (cond (nothing 0)
+                                   ((or (config-quiet config)
+                                        (config-list config))
+                                    (min 1 (or (config-max-count config) 1)))
+                                   (t (config-max-count config)))
                   :before (unless (%silentp config)
                             (config-before config))
                   :after (unless (%silentp config)
@@ -365,17 +385,9 @@ OPERAND is NIL for the current directory, whose name is not written."
          ;; standard input has only one reader
          (not (member "-" files :test #'equal)))))
 
-(declaim (inline %nothingp))
-(defun %nothingp (config)
-  "True if no line can be selected, whatever is in the files."
-  (and (config-invert config)
-       (not (config-word config))
-       (not (config-whole-line config))
-       (member "" (config-patterns config) :test #'string=)))
-
 (defun %search (config)
   "Search the files of CONFIG; return the exit status."
-  (when (or (%nothingp config) (eql (config-max-count config) 0))
+  (when (%unopened-p config)
     (return-from %search 1))
   (setf (config-threads config) (%threads))
   (let* ((matcher (%matcher config))
