@@ -33,9 +33,9 @@
   (invert nil :type boolean)
   ;; the one regexp is a string, so finding it is the match
   (plain nil :type boolean)
-  ;; what is known of the lines that match without searching for them: that
-  ;; every line does
-  (shortcut nil :type (member nil :every))
+  ;; what is known of the lines that match without searching them with a
+  ;; regexp: that every line does, or the empty ones alone
+  (shortcut nil :type (member nil :every :empty))
   (line-numbers nil :type boolean)
   (byte-offsets nil :type boolean)
   ;; no lines are written, only counted
@@ -124,7 +124,11 @@ repeats something and so may be costly to try at every position."
   "How the lines that REGEXPS select may be found without searching, or nil.
 WORD and WHOLE are as for MAKE-MATCHER."
   (cond ((or word whole) nil)
-        ((some #'regexp-every-line-p regexps) :every)))
+        ((some #'regexp-every-line-p regexps) :every)
+        ((and regexps
+              (null (rest regexps))
+              (regexp-empty-line-p (first regexps)))
+         :empty)))
 
 (defun %compile (patterns dialect case-fold utf8 longest)
   (mapcar (lambda (pattern)
@@ -522,16 +526,37 @@ has been selected, and neither lines nor their number are to be written."
                   (simd-count-u8-sap sap pos start +newline+)))
           start))))
 
+(defun %empty-line (sap pos end)
+  "Return where the first empty line of SAP[POS..END) is, or END.  POS begins a
+line."
+  (declare (type sb-sys:system-area-pointer sap)
+           (type fixnum pos end))
+  (cond ((= (sb-sys:sap-ref-8 sap pos) +newline+) pos)
+        ((< pos (1- end))
+         ;; the second of two newlines is the empty line
+         (let ((found (simd-find-literal-sap-forward
+                       sap pos (1- end)
+                       (load-time-value
+                        (make-array 2 :element-type '(unsigned-byte 8)
+                                      :initial-element +newline+)
+                        t)
+                       0 1 nil)))
+           (declare (type fixnum found))
+           (if (< found 0) end (1+ found))))
+        (t end)))
+
 (defun %next-candidate (matcher only sap pos end)
   "Return where in SAP[POS..END) a line that may match ONLY, the one regexp,
 comes next, END if none does, or -1 if that cannot be told."
   (declare (type sb-sys:system-area-pointer sap)
            (type fixnum pos end))
   (let ((dfa (matcher-dfa matcher)))
-    (if (and dfa (matcher-scan matcher))
-        (or (dfa-search dfa sap pos end)
-            (progn (setf (matcher-dfa matcher) nil) -1))
-        (or (required-string-position only sap pos end) -1))))
+    (cond ((eq (matcher-shortcut matcher) :empty)
+           (%empty-line sap pos end))
+          ((and dfa (matcher-scan matcher))
+           (or (dfa-search dfa sap pos end)
+               (progn (setf (matcher-dfa matcher) nil) -1)))
+          (t (or (required-string-position only sap pos end) -1)))))
 
 (defun %selects-p (matcher sap pos stop end only hit)
   "True if the line SAP[POS..STOP) is to be selected.  ONLY is the regexp
@@ -540,7 +565,10 @@ that may match next at HIT, or nil; HIT is END if it matches nowhere."
   (let ((found
           (cond ((eq (matcher-shortcut matcher) :every) t)
                 ((and only (or (> hit stop) (= hit end))) nil)
-                ((and only (matcher-plain matcher)) t)
+                ((and only
+                      (or (matcher-plain matcher)
+                          (eq (matcher-shortcut matcher) :empty)))
+                 t)
                 (t (%line-matches-p
                     matcher sap pos stop
                     ;; HIT is where the DFA, which scans, found a match

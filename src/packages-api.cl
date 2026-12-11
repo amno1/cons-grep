@@ -31,6 +31,8 @@
    #:required-string-position
    #:required-string-p
    #:regexp-every-line-p
+   #:regexp-empty-line-p
+   #:simd-find-literal-sap-forward
    #:plain-string-p
    #:line-dfa
    #:make-line-dfa

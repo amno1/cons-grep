@@ -61,6 +61,18 @@ for LC_ALL in C C.UTF-8; do
         done
     done
     check -n -e zzz -e '$' text
+    # empty lines first, last, in runs, and across the ends of buffers
+    [ -f blanks ] || {
+        printf '\na\n\n\nb\n\n' > blanks
+        printf 'a\n\nb' > blank-open
+        printf '\n' > blank-one
+        awk 'BEGIN { for (i = 0; i < 60000; i++)
+                         print (i % 7 == 3 || i % 1001 < 5 ? "" : "line " i) }' \
+            > blank-many
+    }
+    for opts in -n -c -v -b -o -l '-m3 -n' '-A1 -n' '-B2 -n' -vc; do
+        check $opts '^$' blanks blank-open blank-one blank-many
+    done
     [ -p pipes/p ] || { mkdir -p pipes && mkfifo pipes/p && cp text pipes/f; }
     for opts in '-d read' '-d skip' '-d recurse' --directories=bogus \
                 '-r -d skip' '-d skip -r' '-D skip' --devices=bogus; do
