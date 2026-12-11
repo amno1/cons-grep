@@ -26,8 +26,8 @@
 
 (declaim (optimize (speed 3) (safety 1)))
 
-(defconstant +job-buffer+ 512)
-(defconstant +job-buffer-kept+ (* 64 1024))
+(defconstant +job-buffer+ (* 16 1024))
+(defconstant +job-buffer-kept+ (* 1024 1024))
 
 (defstruct (job (:copier nil))
   "A file to search, or something to say between two files."
