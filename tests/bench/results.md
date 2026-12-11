@@ -1,0 +1,56 @@
+# Measured results, fixed strings (2026-12-11)
+
+Times are wall-clock ms from `perf stat`, 9 to 15 runs each.  Single timings
+vary by several ms.  "63 MB" is one 1.4 million line file searched by one
+thread; "tree" is `-r` over the SBCL `src` tree.  Output goes to a file: GNU
+grep stops at the first match when it writes to /dev/null.
+
+Pattern sets: `ptN` the first N words of the source tree, `pmN` N random ones,
+`pnN` N names of 6 bytes or more, `pw128` 128 words, `p2b` words of 2 bytes.
+
+## Current (`-F -f`, Teddy to 128 strings, 4 MiB of rows)
+
+| set     | 63 MB ours | rg  | gnu | tree ours | rg | gnu |
+|---------|-----------:|----:|----:|----------:|---:|----:|
+| pt32    |         17 |  14 |  40 |        12 | 23 |  82 |
+| pm64    |         57 |  46 | 195 |        15 | 28 | 150 |
+| pn100   |         44 |  27 |  45 |        14 | 25 |  84 |
+| pw128   |         54 |  27 |  47 |        15 | 26 |  89 |
+| pn1000  |        116 | 110 | 101 |        35 | 50 | 102 |
+| pn10000 |        139 | 169 | 152 |        35 | 28 |  88 |
+| pn44145 |        209 | 266 | 305 |        78 | 62 | 164 |
+
+With `-o` on the tree (before the Teddy limit was raised): pn100 32 (rg 29, gnu
+85), pn1000 35 (50, 112), pn10000 38 (32, 109), pn44145 106 (83, 372).
+
+## Tried: Teddy limit
+
+| set   | 64 strings | 128 | 256 |
+|-------|-----------:|----:|----:|
+| pn100 |    116 / 34 | 40 / 15 | 44 / 16 |
+| pw128 |    121 / 36 | 55 / 16 | 58 / 16 |
+| 200 words | 121 / 33 | 124 / 31 | 137 / 21 |
+
+(63 MB / tree.)  128 was taken.
+
+## Tried: bytes before a skip (3-byte shift table, reversed trie) -- dropped
+
+| set     | table, 63 MB / tree | skipping |
+|---------|--------------------:|---------:|
+| pn100   |            118 / 34 | 101 / 29 |
+| pn1000  |            121 / 35 | 214 / 40 |
+| pn10000 |            148 / 40 | 350 / 54 |
+| pn44145 |            252 / 89 | 258 / 88 |
+
+## Tried: rows of the table
+
+| set     | 256 KiB: build, 1t, 8t, tree | 1 MiB | 4 MiB |
+|---------|------------------------------|-------|-------|
+| pn1000  | 6, 128, 39, 34   | 7, 125, 40, 34   | 8, 121, 41, 35   |
+| pn10000 | 18, 164, 57, 36  | 16, 157, 55, 38  | 20, 143, 53, 38  |
+| pn44145 | 50, 261, 117, 74 | 50, 238, 112, 72 | 49, 215, 105, 71 |
+
+## Before the sets (`-F -f`, tree)
+
+100 strings 150 ms and 1000 strings 2.3 s, when each set went to the regexp
+engine.
