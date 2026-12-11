@@ -111,7 +111,7 @@ as it is; the rest is for fnmatch."
            (cons :start (subseq glob 0 (1- end))))
           (t (cons :fnmatch (%c-bytes glob))))))
 
-(defun %fnmatch-p (pattern name)
+(defun %fnmatchp (pattern name)
   "True if fnmatch finds NAME to match PATTERN, which is a C string."
   (declare (type (simple-array (unsigned-byte 8) (*)) pattern))
   (let ((bytes (%c-bytes name)))
@@ -125,7 +125,7 @@ as it is; the rest is for fnmatch."
   (declare (type string name))
   (destructuring-bind (how . text) glob
     (if (eq how :fnmatch)
-        (%fnmatch-p text name)
+        (%fnmatchp text name)
         (let ((spare (- (length name) (length (the simple-string text)))))
           (and (>= spare 0)
                (case how
@@ -141,7 +141,7 @@ as it is; the rest is for fnmatch."
                         (char/= (char path (1+ i)) #\/))
                 collect (subseq path (1+ i)))))
 
-(defun %skipped-p (config names)
+(defun %skippedp (config names)
   "True if the filters of CONFIG leave out the file known by NAMES.
 
 The last filter to match decides.  If none does, the file is left out only
@@ -180,7 +180,7 @@ if something could not be read."
                    (%entry-kind path type follow)
                  (case (if (if (eq kind :directory)
                                (%skipped-dir-p config (list name))
-                               (%skipped-p config (list name)))
+                               (%skippedp config (list name)))
                            :skipped
                            kind)
                    (:file (unless (funcall visit path)

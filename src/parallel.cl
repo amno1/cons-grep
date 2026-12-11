@@ -243,7 +243,7 @@ between the engine and the DFA, and the states of its DFAs."
     (loop for part across parts
           do (setf (matcher-name (part-matcher part)) (matcher-name matcher)))
     (output-flush out)
-    (loop while (and (< position size) (not (%answered-p matcher)))
+    (loop while (and (< position size) (not (%answeredp matcher)))
           do (multiple-value-bind (used next)
                  (%split batch fd position size scratch
                          (not (eq (matcher-text matcher) :text)))

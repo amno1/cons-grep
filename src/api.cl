@@ -98,7 +98,7 @@ not collected into one line."
         (matcher-pending matcher) 0
         (matcher-done matcher) (zerop (matcher-max-count matcher))))
 
-(defun %splittable-p (matcher)
+(defun %splittablep (matcher)
   "True if the blocks of a file can be searched apart."
   (and (not (matcher-context matcher))
        (= (matcher-max-count matcher) most-positive-fixnum)
@@ -106,7 +106,7 @@ not collected into one line."
 
 (defun large-file-p (matcher fd)
   "True if FD is a file that several threads should search."
-  (and (%splittable-p matcher) (%large-file-size fd) t))
+  (and (%splittablep matcher) (%large-file-size fd) t))
 
 (defun %grep-stream (matcher out fd)
   "Select the lines of FD as they are read."
@@ -156,7 +156,7 @@ lines selected, and true if the data held a NUL byte."
   (%start-file matcher name)
   (when (matcher-initial-tab matcher)
     (setf (matcher-width matcher) (%number-width matcher fd)))
-  (let ((size (and (> threads 1) (%splittable-p matcher)
+  (let ((size (and (> threads 1) (%splittablep matcher)
                    (%large-file-size fd))))
     (if size
         (%grep-parallel matcher out fd size threads)

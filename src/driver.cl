@@ -31,7 +31,7 @@
    (map '(simple-array (unsigned-byte 8) (*)) #'char-code string)
    :external-format '(:utf-8 :replacement #\?)))
 
-(defun %joinable-p (pattern)
+(defun %joinablep (pattern)
   "True if PATTERN means the same as one choice among several."
   (and (plusp (length pattern))
        (not (loop for i from 0 below (1- (length pattern))
@@ -40,7 +40,7 @@
 
 (defun %join (patterns config utf8)
   "PATTERNS as one regexp where that can be done, which is faster."
-  (if (and (rest patterns) (every #'%joinable-p patterns))
+  (if (and (rest patterns) (every #'%joinablep patterns))
       (progn
         ;; each has to be a regexp on its own
         (dolist (pattern patterns)
@@ -64,7 +64,7 @@
                patterns)
            config utf8)))
 
-(defun %silent-p (config)
+(defun %silentp (config)
   "True if no lines are written."
   (or (config-quiet config) (config-count-only config)
       (not (null (config-list config)))))
@@ -102,21 +102,21 @@
                   :invert (config-invert config)
                   :line-numbers (config-line-numbers config)
                   :byte-offsets (config-byte-offsets config)
-                  :quiet (%silent-p config)
+                  :quiet (%silentp config)
                   ;; one selected line settles it for -q, -l and -L
                   :max-count (if (or (config-quiet config)
                                      (config-list config))
                                  (min 1 (or (config-max-count config) 1))
                                  (config-max-count config))
-                  :before (unless (%silent-p config)
+                  :before (unless (%silentp config)
                             (config-before config))
-                  :after (unless (%silent-p config)
+                  :after (unless (%silentp config)
                            (config-after config))
                   :text (config-text config)
                   :word (config-word config)
                   :whole (config-whole-line config)
                   :only (and (config-only-matching config)
-                             (not (%silent-p config)))
+                             (not (%silentp config)))
                   :colors (%colors config)
                   :dfa (%dfa-wanted))))
 
@@ -148,7 +148,7 @@ NAME if NUL, else a colon."
                         (output-flush out))
                  (%end-report out))))
           ((config-count-only config)
-           (%write-count out colors (and (%names-p config) name) count
+           (%write-count out colors (and (%namesp config) name) count
                          (config-null-names config)))
           ((and binary (plusp (matcher-selected matcher)))
            (%say (format nil "~a: binary file matches" name))))))
@@ -167,7 +167,7 @@ NAME if NUL, else a colon."
         (*say* (funcall *say* text))
         (t (diag "~a" text))))
 
-(defun %names-p (config)
+(defun %namesp (config)
   (case (config-names config)
     (:always t)
     (:never nil)
@@ -205,7 +205,7 @@ nothing, and cost memory and time in the kernel.")
                    file)))
     (handler-case
         (multiple-value-bind (count binary)
-            (grep-fd matcher out fd (and (%names-p config) name)
+            (grep-fd matcher out fd (and (%namesp config) name)
                      (if stdin 1 (config-threads config)))
           (%report config matcher out name count binary)
           count)
@@ -240,7 +240,7 @@ nothing, and cost memory and time in the kernel.")
        (string/= operand "-")
        (case (%kind operand t)
          (:directory (%skipped-dir-p config (%suffixes operand)))
-         ((:file :other) (%skipped-p config (%suffixes operand))))))
+         ((:file :other) (%skippedp config (%suffixes operand))))))
 
 (defun %left-alone-p (config operand)
   "True if -d or -D says to pass over OPERAND, named on the command line."
@@ -359,7 +359,7 @@ OPERAND is NIL for the current directory, whose name is not written."
          ;; standard input has only one reader
          (not (member "-" files :test #'equal)))))
 
-(defun %nothing-p (config)
+(defun %nothingp (config)
   "True if no line can be selected, whatever is in the files."
   (and (config-invert config)
        (not (config-word config))
@@ -368,7 +368,7 @@ OPERAND is NIL for the current directory, whose name is not written."
 
 (defun %search (config)
   "Search the files of CONFIG; return the exit status."
-  (when (or (%nothing-p config) (eql (config-max-count config) 0))
+  (when (or (%nothingp config) (eql (config-max-count config) 0))
     (return-from %search 1))
   (setf (config-threads config) (%threads))
   (let* ((matcher (%matcher config))

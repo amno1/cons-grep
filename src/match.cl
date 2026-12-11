@@ -300,7 +300,7 @@ already made certain that some regexp matches in it."
 
 ;;; What is written
 
-(defun %muted-p (matcher)
+(defun %mutedp (matcher)
   "True if no line of the file is to be written."
   (or (matcher-quiet matcher)
       (and (matcher-binary matcher) (eq (matcher-text matcher) :binary))))
@@ -333,7 +333,7 @@ is true if there is text to write after them."
                    (matcher-byte-offsets matcher)))
       (output-byte out 9))))
 
-(defun %matching-p (matcher selected)
+(defun %matchingp (matcher selected)
   "True if a line that is SELECTED, or not, has a match in it."
   (if (matcher-invert matcher) (not selected) selected))
 
@@ -405,7 +405,7 @@ colors LINE and MATCH.  Return where that is."
                     (1- end)
                     end))
          (done (if (and (plusp (length match))
-                        (%matching-p matcher selected))
+                        (%matchingp matcher selected))
                    (%paint-matches matcher out sap start end line match)
                    start)))
     (declare (type colors colors)
@@ -429,7 +429,7 @@ SEPARATOR is a colon for a selected line."
                (%write-colored matcher out sap start end selected)
                (output-bytes out sap start end))
            (output-byte out +newline+))
-          ((%matching-p matcher selected)
+          ((%matchingp matcher selected)
            (%write-matches matcher out sap start end number separator))))
   (setf (matcher-printed matcher) (+ (matcher-base matcher) end 1)))
 
@@ -477,7 +477,7 @@ the one at START, and how many lines that is."
        (zerop (matcher-settled matcher))
        t))
 
-(defun %answered-p (matcher)
+(defun %answeredp (matcher)
   "True if nothing more can be learnt from the file: it is binary, a line of it
 has been selected, and neither lines nor their number are to be written."
   (and (matcher-binary matcher)
@@ -490,13 +490,13 @@ has been selected, and neither lines nor their number are to be written."
   (declare (type fixnum start end))
   (when (>= (incf (matcher-selected matcher)) (matcher-max-count matcher))
     (setf (matcher-done matcher) t))
-  (when (%answered-p matcher)
+  (when (%answeredp matcher)
     (setf (matcher-done matcher) t))
   ;; GNU separates what follows from a binary file's group too
   (when (and (matcher-context matcher) (matcher-binary matcher)
-             (%muted-p matcher))
+             (%mutedp matcher))
     (setf (matcher-grouped matcher) t))
-  (unless (%muted-p matcher)
+  (unless (%mutedp matcher)
     (when (matcher-context matcher)
       (%write-before matcher out sap start))
     (%write-line matcher out sap start end (matcher-line matcher)
@@ -508,7 +508,7 @@ has been selected, and neither lines nor their number are to be written."
   (declare (type fixnum start end))
   (when (plusp (matcher-pending matcher))
     (decf (matcher-pending matcher))
-    (if (%muted-p matcher)
+    (if (%mutedp matcher)
         (setf (matcher-printed matcher) (+ (matcher-base matcher) end 1))
         (%write-line matcher out sap start end (matcher-line matcher)
                      (char-code #\-)))))
@@ -558,7 +558,7 @@ comes next, END if none does, or -1 if that cannot be told."
                (progn (setf (matcher-dfa matcher) nil) -1)))
           (t (or (required-string-position only sap pos end) -1)))))
 
-(defun %selects-p (matcher sap pos stop end only hit)
+(defun %selectsp (matcher sap pos stop end only hit)
   "True if the line SAP[POS..STOP) is to be selected.  ONLY is the regexp
 that may match next at HIT, or nil; HIT is END if it matches nowhere."
   (declare (type fixnum pos stop hit end))
@@ -732,8 +732,8 @@ true if the first of them is to be.  Return where the next line begins."
                     (stop (if (< newline 0) end newline)))
                (declare (type fixnum newline stop))
                (let ((selected (and (not (matcher-done matcher))
-                                    (%selects-p matcher sap pos stop
-                                                end only hit))))
+                                    (%selectsp matcher sap pos stop
+                                               end only hit))))
                  (cond ((and (= stop pos) (%counting-only-p matcher))
                         (setf pos (%count-empty matcher sap pos end
                                                 selected)))
