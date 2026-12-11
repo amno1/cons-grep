@@ -57,6 +57,8 @@
   ;; of the DFA, and the bytes left before they are timed again
   (trial nil :type (or null (simple-array fixnum (4))))
   (settled 0 :type fixnum)
+  ;; finds the lines by reading back from their ends, or nil
+  (ending nil :type (or null line-dfa))
   ;; reads back from the string every match ends with, or nil
   (suffix nil :type (or null suffix-check))
   ;; nil unless --color
@@ -152,10 +154,23 @@ WORD and WHOLE are as for MAKE-MATCHER."
         (setf (matcher-dfa matcher) machine
               (matcher-scan matcher) (and scan t)
               (matcher-trial matcher) (and try (%make-trial))
-              (matcher-suffix matcher) (%suffix-use (first regexps)))))
+              (matcher-suffix matcher) (%suffix-use (first regexps))
+              (matcher-ending matcher) (%ending-use (first regexps)))
+        ;; reading back is not on trial against the engine
+        (when (matcher-ending matcher)
+          (setf (matcher-scan matcher) t
+                (matcher-trial matcher) nil))))
+
     matcher))
 
-(defun %matcher-without-dfa (patterns dialect case-fold utf8 invert
+(defun %ending-use (regexp)
+  "A DFA that reads back from the ends of lines for REGEXP, or nil."
+  ;; a string every match has is faster to look for
+  (and (not (required-string-p regexp))
+       (make-ending-dfa regexp)))
+
+(defun %matcher-without-dfa 
+(patterns dialect case-fold utf8 invert
                              line-numbers byte-offsets quiet max-count
                              before after text word whole only colors)
   "The matcher of MAKE-MATCHER, and its regexps."
@@ -560,6 +575,8 @@ comes next, END if none does, or -1 if that cannot be told."
   (let ((dfa (matcher-dfa matcher)))
     (cond ((eq (matcher-shortcut matcher) :empty)
            (%empty-line sap pos end))
+          ((and dfa (matcher-ending matcher))
+           (line-end-search (matcher-ending matcher) sap pos end))
           ((and dfa (matcher-scan matcher))
            (or (dfa-search dfa sap pos end)
                (progn (setf (matcher-dfa matcher) nil) -1)))

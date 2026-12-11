@@ -61,6 +61,13 @@ for LC_ALL in C C.UTF-8; do
         done
     done
     check -n -e zzz -e '$' text
+    # patterns that end a line are read back from the end of each line
+    for p in '[a-z]$' '([a-z]+)+$' '[^a]$' '(abc|[0-9])$' '\b[a-z]+$' \
+             '^[a-z]*$' ' +$' '[[:alpha:]]+$' '.{5}$' '\w+$'; do
+        for opts in -n -c -vc -i -w -x '-n -A1' '-b -m3'; do
+            check -E $opts "$p" text uni bin
+        done
+    done
     # the classes beyond ASCII are the ones of the C library
     printf 'a1 _\n٣٣٣٣\n４ ｘ\nété — “q” € ß\n\302\240\342\200\203\nΣσς ǅ ½ ²\n' > classes
     for class in alnum alpha blank cntrl digit graph lower print punct space \

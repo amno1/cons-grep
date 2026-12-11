@@ -39,6 +39,8 @@
    #:make-line-dfa
    #:fork-line-dfa
    #:dfa-search
+   #:make-ending-dfa
+   #:line-end-search
    #:dfa-certain-p
    #:suffix-check
    #:make-suffix-check

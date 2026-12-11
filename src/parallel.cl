@@ -51,6 +51,9 @@
           (matcher-suffix clone) (and (matcher-suffix matcher)
                                       (fork-suffix-check
                                        (matcher-suffix matcher)))
+          (matcher-ending clone) (and (matcher-ending matcher)
+                                      (fork-line-dfa
+                                       (matcher-ending matcher)))
           (matcher-dfa clone) (and (matcher-dfa matcher)
                                    (fork-line-dfa (matcher-dfa matcher))))
     clone))
