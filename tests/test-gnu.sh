@@ -61,6 +61,16 @@ for LC_ALL in C C.UTF-8; do
         done
     done
     check -n -e zzz -e '$' text
+    # the classes beyond ASCII are the ones of the C library
+    printf 'a1 _\n٣٣٣٣\n４ ｘ\nété — “q” € ß\n\302\240\342\200\203\nΣσς ǅ ½ ²\n' > classes
+    for class in alnum alpha blank cntrl digit graph lower print punct space \
+                 upper xdigit; do
+        check -E -o "[[:$class:]]+" classes
+        check -E -n "[^[:$class:]]" classes
+    done
+    check -E -c '[[:digit:]]{4}' classes
+    check -o '\w\+' classes
+    check -o '\s\+' classes
     # empty lines first, last, in runs, and across the ends of buffers
     [ -f blanks ] || {
         printf '\na\n\n\nb\n\n' > blanks
