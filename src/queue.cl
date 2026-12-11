@@ -27,7 +27,10 @@
 (declaim (optimize (speed 3) (safety 1)))
 
 (defconstant +job-buffer+ (* 16 1024))
-(defconstant +job-buffer-kept+ (* 1024 1024))
+(defconstant +job-buffer-kept+ (* 128 1024))
+(defconstant +jobs-per-thread+ 16
+  "How many jobs the ring holds for each thread, so that they seldom wait for
+the one that writes.")
 
 (defstruct (job (:copier nil))
   "A file to search, or something to say between two files."
@@ -137,8 +140,9 @@
 PRODUCE is called with the ring.  Each thread has a state from MAKE-STATE, and
 calls PERFORM on a job and that state.  EMIT is called on each job and a
 state, one job at a time, in the order they were put."
-  (let ((ring (make-ring :jobs (%make-jobs (* 4 threads))
-                         :room (sb-thread:make-semaphore :count (* 4 threads)))))
+  (let* ((slots (* +jobs-per-thread+ threads))
+         (ring (make-ring :jobs (%make-jobs slots)
+                          :room (sb-thread:make-semaphore :count slots))))
     (flet ((step-once (state)
              (let ((job (%take ring)))
                (when job
