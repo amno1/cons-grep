@@ -19,6 +19,12 @@ awk 'BEGIN { for (i = 1; i <= 40000; i++)
 awk 'BEGIN { for (i = 1; i <= 30000; i++) printf "0123456789";
              print "needle"; print "tail" }' > long
 
+# makes more DFA states than are kept, so the DFA gives up
+awk 'BEGIN { srand(1); for (i = 0; i < 20000; i++) { s = ""
+               for (j = 0; j < 80; j++)
+                   s = s substr("aaabbbx ", 1 + int(rand() * 8), 1)
+               print s } }' > states
+
 # check ARGS...: output, exit status and whether anything went to stderr
 check () {
     "$gnu" "$@" < "$dir/text" > "$dir/want" 2> "$dir/want-err"; ws=$?
@@ -47,6 +53,7 @@ for LC_ALL in C C.UTF-8; do
         check -E -n -v "$pattern" text
         check -G "$pattern" text
     done
+    check -E -c 'a.{20}x' states
     check abc
     check abc -
     check -e abc -e 123 text

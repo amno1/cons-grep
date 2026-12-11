@@ -495,6 +495,8 @@ that may match next at HIT, or nil; HIT is END if it matches nowhere."
                     ;; HIT is where the DFA, which scans, found a match
                     (and only
                          (matcher-scan matcher)
+                         ;; nil once it has given up
+                         (matcher-dfa matcher)
                          (dfa-certain-p (matcher-dfa matcher)
                                         sap pos stop)))))))
     (if (matcher-invert matcher) (not found) found)))
