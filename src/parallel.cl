@@ -191,41 +191,66 @@ the file is read."
           (matcher-selected found) 0
           (matcher-binary found) nil)))
 
+(defun %search-batch (parts used fd line threads)
+  "Read and search the first USED of PARTS, whose lines are numbered from LINE
+if they are.  Return the number of the line after them."
+  (declare (type simple-vector parts)
+           (type fixnum used line))
+  (let ((numbered (matcher-line-numbers (part-matcher (svref parts 0)))))
+    (%each-part used threads
+                (lambda (i)
+                  (let ((part (svref parts i)))
+                    (%read-part part fd)
+                    (unless numbered
+                      (%search-part part)))))
+    (when numbered
+      ;; each block's numbers follow on from the ones before
+      (dotimes (i used)
+        (let ((part (svref parts i)))
+          (setf (matcher-line (part-matcher part)) line)
+          (incf line (part-lines part))))
+      (%each-part used threads
+                  (lambda (i) (%search-part (svref parts i)))))
+    line))
+
+(defun %follow (parts)
+  "Give the matchers of all PARTS the choice between the engine and the DFA
+that the first has made, so that they need not each time both."
+  (declare (type simple-vector parts))
+  (let ((first (part-matcher (svref parts 0))))
+    (loop for i of-type fixnum from 1 below (length parts)
+          for matcher = (part-matcher (svref parts i))
+          do (setf (matcher-scan matcher) (matcher-scan first)
+                   (matcher-settled matcher) (matcher-settled first))
+             (unless (matcher-dfa first)
+               (setf (matcher-dfa matcher) nil)))))
+
 (defun %grep-parallel (matcher out fd size threads)
   "As the loop of GREP-FD, for the SIZE bytes of the regular file FD."
   (declare (type fixnum size threads))
-  (let ((parts (coerce (loop repeat threads
-                             collect (make-part :matcher
-                                                (clone-matcher matcher)))
-                       'simple-vector))
-        (scratch (make-array 4096 :element-type '(unsigned-byte 8)))
-        (numbered (matcher-line-numbers matcher))
-        (position 0)
-        (line 1))
+  (let* ((parts (coerce (loop repeat threads
+                              collect (make-part :matcher
+                                                 (clone-matcher matcher)))
+                        'simple-vector))
+         (scratch (make-array 4096 :element-type '(unsigned-byte 8)))
+         ;; a choice still to be made is made on one block alone
+         (batch (if (matcher-trial matcher) (subseq parts 0 1) parts))
+         (position 0)
+         (line 1))
     (declare (type fixnum position line))
     (loop for part across parts
           do (setf (matcher-name (part-matcher part)) (matcher-name matcher)))
     (output-flush out)
     (loop while (< position size)
           do (multiple-value-bind (used next)
-                 (%split parts fd position size scratch
+                 (%split batch fd position size scratch
                          (not (eq (matcher-text matcher) :text)))
-               (setf position next)
-               (%each-part used threads
-                           (lambda (i)
-                             (let ((part (svref parts i)))
-                               (%read-part part fd)
-                               (unless numbered
-                                 (%search-part part)))))
-               (when numbered
-                 ;; each block's numbers follow on from the ones before
-                 (dotimes (i used)
-                   (let ((part (svref parts i)))
-                     (setf (matcher-line (part-matcher part)) line)
-                     (incf line (part-lines part))))
-                 (%each-part used threads
-                             (lambda (i) (%search-part (svref parts i)))))
+               (setf position next
+                     line (%search-batch batch used fd line threads))
                (dotimes (i used)
-                 (%write-part matcher out (svref parts i)))))))
+                 (%write-part matcher out (svref batch i)))
+               (unless (eq batch parts)
+                 (%follow parts)
+                 (setf batch parts))))))
 
 ;;; parallel.cl ends here
