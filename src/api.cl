@@ -166,14 +166,6 @@ lines selected, and true if the data held a NUL byte."
 
 ;;; From Lisp
 
-(defun escape-pattern (string)
-  "A basic regexp that matches STRING and nothing else."
-  (with-output-to-string (s)
-    (loop for c across string
-          do (when (find c ".[*^$\\")
-               (write-char #\\ s))
-             (write-char c s))))
-
 (defun %lines (string)
   "The lines of STRING.  A newline at its end does not begin another."
   (loop with end = (length string)
@@ -182,23 +174,19 @@ lines selected, and true if the data held a NUL byte."
         for newline = (or (position #\Newline string :start start) end)
         collect (subseq string start newline)))
 
-(defun %pattern-list (pattern fixed)
-  "The regexps of PATTERN, a string or a list of them.  Each line of a string
-is one of them, taken as it is if FIXED."
+(defun %pattern-list (pattern)
+  "The patterns of PATTERN, a string or a list of them.  Each line of a string
+is one of them."
   (declare (sb-ext:muffle-conditions sb-ext:compiler-note))
-  (let ((patterns (loop for string in (if (listp pattern)
-                                          pattern
-                                          (list pattern))
-                        append (or (%lines string) (list "")))))
-    (if fixed
-        (mapcar #'escape-pattern patterns)
-        patterns)))
+  (loop for string in (if (listp pattern) pattern (list pattern))
+        append (or (%lines string) (list ""))))
 
 (defun %api-matcher (pattern &key regexp-extended ignore-case invert word
                                   whole-line fixed line-numbers quiet)
   "A matcher for the keywords of GREP and GREP-STRING."
-  (make-matcher (%pattern-list pattern fixed)
+  (make-matcher (%pattern-list pattern)
                 :dialect (if (and regexp-extended (not fixed)) :ere :bre)
+                :fixed fixed
                 :case-fold ignore-case
                 :invert invert
                 :word word

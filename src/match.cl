@@ -140,15 +140,41 @@ WORD and WHOLE are as for MAKE-MATCHER."
                                     :utf8 utf8 :longest longest))
           patterns))
 
-(defun make-matcher (patterns &key (dialect :bre) case-fold (utf8 t) invert
+(defun escape-pattern (string)
+  "A basic regexp that matches STRING and nothing else."
+  (with-output-to-string (s)
+    (loop for c across string
+          do (when (find c ".[*^$\\")
+               (write-char #\\ s))
+             (write-char c s))))
+
+(defun %fixed-patterns (strings)
+  "The basic regexps that match STRINGS, as one where that can be done."
+  (let ((patterns (mapcar #'escape-pattern strings)))
+    (if (and (rest patterns)
+             (notany (lambda (pattern) (zerop (length pattern))) patterns))
+        (list (format nil "~{~a~^\\|~}" patterns))
+        patterns)))
+
+(defun make-matcher (patterns &key (dialect :bre) fixed case-fold (utf8 t) invert
                                    line-numbers byte-offsets quiet max-count
                                    before after (text :binary)
                                    word whole only colors dfa)
-  "Return a matcher that selects lines matching any of the strings PATTERNS."
+  "Return a matcher that selects lines matching any of PATTERNS, which are
+regexps of DIALECT, or strings to be taken as they are if FIXED."
   (multiple-value-bind (matcher regexps)
-      (%matcher-without-dfa patterns dialect case-fold utf8 invert
-                            line-numbers byte-offsets quiet max-count
-                            before after text word whole only colors)
+      ;; many strings need no regexp
+      (let ((set (and fixed (make-string-set patterns :case-fold case-fold
+                                                      :utf8 utf8))))
+        (multiple-value-bind (matcher regexps)
+            (%matcher-without-dfa (cond (set nil)
+                                        (fixed (%fixed-patterns patterns))
+                                        (t patterns))
+                                  dialect case-fold utf8 invert
+                                  line-numbers byte-offsets quiet max-count
+                                  before after text word whole only colors)
+          (setf (matcher-set matcher) set)
+          (values matcher regexps)))
     (setf (matcher-shortcut matcher) (%shortcut regexps word whole))
     (when (and regexps (null (rest regexps)) (not (matcher-shortcut matcher)))
       (setf (matcher-set matcher) (make-regexp-string-set (first regexps))))
@@ -294,17 +320,19 @@ in the line SAP[BEG..END), or NIL."
 
 (defun %next-match (matcher sap beg from end)
   "As %NEXT-OF for all the regexps: the first match, and the longest there."
-  (let ((start nil)
-        (stop nil))
-    (loop for regexp in (matcher-exact matcher)
-          for registers in (matcher-exact-registers matcher)
-          do (multiple-value-bind (at to)
-                 (%next-of matcher regexp registers sap beg from end)
-               (when (and at (or (not start) (< at start)
-                                 (and (= at start) (> to stop))))
-                 (setf start at
-                       stop to))))
-    (values start stop)))
+  (if (matcher-set matcher)
+      (%next-of matcher nil nil sap beg from end)
+      (let ((start nil)
+            (stop nil))
+        (loop for regexp in (matcher-exact matcher)
+              for registers in (matcher-exact-registers matcher)
+              do (multiple-value-bind (at to)
+                     (%next-of matcher regexp registers sap beg from end)
+                   (when (and at (or (not start) (< at start)
+                                     (and (= at start) (> to stop))))
+                     (setf start at
+                           stop to))))
+        (values start stop))))
 
 (defun %dfa-verdict (matcher sap start end)
   "Show the DFA, if it does not scan, the long line SAP[START..END).  Return
@@ -760,10 +788,9 @@ true if the first of them is to be.  Return where the next line begins."
            (type fixnum start end))
   (let* ((regexps (matcher-regexps matcher))
          ;; With one regexp, lines without its string need no matching.
-         (only (and regexps
-                    (null (rest regexps))
-                    (not (eq (matcher-shortcut matcher) :every))
-                    (first regexps)))
+         (only (and (not (eq (matcher-shortcut matcher) :every))
+                    (or (matcher-set matcher)
+                        (and (null (rest regexps)) (first regexps)))))
          (pos start)
          (hit -1))
     (declare (type fixnum pos hit))

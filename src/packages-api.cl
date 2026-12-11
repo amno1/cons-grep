@@ -42,6 +42,7 @@
    #:make-ending-dfa
                 #:string-set
                 #:make-regexp-string-set
+                #:make-string-set
                 #:string-set-search
                 #:string-set-match
                 #:string-set-next

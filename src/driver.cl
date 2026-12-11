@@ -44,15 +44,11 @@
 
 (defun %join (patterns config utf8)
   "PATTERNS as one regexp where that can be done, which is faster."
-  (if (and (rest patterns)
-           ;; in an escaped string, a digit after a backslash refers to nothing
-           (or (config-fixed config) (every #'%joinablep patterns))
-           (notany (lambda (pattern) (zerop (length pattern))) patterns))
+  (if (and (rest patterns) (every #'%joinablep patterns))
       (progn
-        ;; each has to be a regexp on its own, as an escaped string is
-        (unless (config-fixed config)
-          (dolist (pattern patterns)
-            (compile-regexp pattern :dialect (%dialect config) :utf8 utf8)))
+        ;; each has to be a regexp on its own
+        (dolist (pattern patterns)
+          (compile-regexp pattern :dialect (%dialect config) :utf8 utf8))
         (list (format nil (if (eq (%dialect config) :ere)
                               "~{~a~^|~}"
                               "~{~a~^\\|~}")
@@ -60,14 +56,13 @@
       patterns))
 
 (defun %patterns (config utf8)
-  "The patterns of CONFIG, as the regexps are to be compiled from."
+  "The patterns of CONFIG, as the matcher is to be made from."
   (let ((patterns (if utf8
                       (mapcar #'%decode (config-patterns config))
                       (config-patterns config))))
-    (%join (if (config-fixed config)
-               (mapcar #'escape-pattern patterns)
-               patterns)
-           config utf8)))
+    (if (config-fixed config)
+        patterns
+        (%join patterns config utf8))))
 
 (declaim (inline %silentp))
 (defun %silentp (config)
@@ -103,6 +98,7 @@
   (let ((utf8 (utf8-locale-p)))
     (make-matcher (%patterns config utf8)
                   :dialect (%dialect config)
+                  :fixed (config-fixed config)
                   :case-fold (config-case-fold config)
                   :utf8 utf8
                   :invert (config-invert config)
