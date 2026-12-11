@@ -29,6 +29,7 @@
    #:utf8-decode-sap
    #:fixnum-vector
    #:required-string-position
+   #:required-string-p
    #:plain-string-p
    #:line-dfa
    #:make-line-dfa

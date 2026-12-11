@@ -91,7 +91,11 @@ to be found out by trying.  USE is nil for no DFA, :SCAN to scan with it
 whenever one can, else :AUTO."
   (when (and use regexps (null (rest regexps))
              (not (plain-string-p (first regexps)))
-             (or (eq use :scan) (regexp-repeats-p (first regexps))))
+             ;; the engine tries every line of one that has no string to
+             ;; look for, which a DFA may do faster
+             (or (eq use :scan)
+                 (regexp-repeats-p (first regexps))
+                 (not (required-string-p (first regexps)))))
     (values (make-line-dfa (first regexps))
             (eq use :scan)
             (eq use :auto))))
