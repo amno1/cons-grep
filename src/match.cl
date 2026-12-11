@@ -433,10 +433,20 @@ the one at START, and how many lines that is."
                           (char-code #\-))
              (setf from (1+ end)))))
 
+(defun %answered-p (matcher)
+  "True if nothing more can be learnt from the file: it is binary, a line of it
+has been selected, and neither lines nor their number are to be written."
+  (and (matcher-binary matcher)
+       (eq (matcher-text matcher) :binary)
+       (not (matcher-quiet matcher))
+       (plusp (matcher-selected matcher))))
+
 (defun %select (matcher out sap start end)
   "Count the line SAP[START..END) as selected, and write it if asked to."
   (declare (type fixnum start end))
   (when (>= (incf (matcher-selected matcher)) (matcher-max-count matcher))
+    (setf (matcher-done matcher) t))
+  (when (%answered-p matcher)
     (setf (matcher-done matcher) t))
   ;; GNU separates what follows from a binary file's group too
   (when (and (matcher-context matcher) (matcher-binary matcher)
