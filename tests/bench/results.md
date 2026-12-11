@@ -72,3 +72,18 @@ is 1000 names with `Zz` in front, so that all begin alike.  Before -> after,
 
 Four lanes at 44145 rare strings, without the rows limit: 328 -> 409, which is
 why they need one state in eight to have a row.
+
+## Building and root lookups
+
+Strings encoded without lists, a table for the root's children, no table
+beside Teddy, unrolled lists.  Before -> after (ms).
+
+| set     | build    | 63 MB      | tree      |
+|---------|----------|------------|-----------|
+| pn10000 | 19 -> 14 | 167 -> 140 | 32 -> 28  |
+| pn44145 | 53 -> 32 | 216 -> 203 | 75 -> 65  |
+| pr10000 | 21 -> 16 | 100 -> 106 | 59 -> 56  |
+| pr44145 | 57 -> 42 | 396 -> 364 | 142 -> 125 |
+
+Tried and dropped: lanes whenever the first three depths have rows (pr44145
+364 -> 494), and 1 MiB of rows (pr10000 101 -> 161, pn44145 216 -> 227).
