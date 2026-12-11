@@ -238,8 +238,10 @@ between the engine and the DFA, and the states of its DFAs."
                                                  (clone-matcher matcher)))
                         'simple-vector))
          (scratch (make-array 4096 :element-type '(unsigned-byte 8)))
-         ;; one block alone first, for the others to learn from
-         (batch (if (matcher-dfa matcher) (subseq parts 0 1) parts))
+         ;; One block alone first, for the others to learn from, then twice as
+         ;; many each time: a file may be settled by an early match.
+         (count 1)
+         (taught (not (matcher-dfa matcher)))
          (position 0)
          (line 1))
     (declare (type fixnum position line))
@@ -248,14 +250,15 @@ between the engine and the DFA, and the states of its DFAs."
     (output-flush out)
     (loop while (and (< position size) (not (%answeredp matcher)))
           do (multiple-value-bind (used next)
-                 (%split batch fd position size scratch
+                 (%split (subseq parts 0 count) fd position size scratch
                          (not (eq (matcher-text matcher) :text)))
                (setf position next
-                     line (%search-batch batch used fd line threads))
+                     line (%search-batch parts used fd line threads))
                (dotimes (i used)
-                 (%write-part matcher out (svref batch i)))
-               (unless (eq batch parts)
+                 (%write-part matcher out (svref parts i)))
+               (unless taught
                  (%follow parts)
-                 (setf batch parts))))))
+                 (setf taught t))
+               (setf count (min threads (* 2 count)))))))
 
 ;;; parallel.cl ends here
