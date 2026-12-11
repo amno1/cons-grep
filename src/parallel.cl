@@ -58,7 +58,7 @@
 (defun %large-file-size (fd)
   "The size of FD if it is a regular file worth splitting, else NIL."
   (with-fd-status (status fd)
-    (and (= (logand (st-mode status) #o170000) #o100000)
+    (and (mode-type-p (st-mode status) +s-ifreg+)
          (>= (st-size status) +parallel-min-size+)
          (st-size status))))
 

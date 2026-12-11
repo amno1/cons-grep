@@ -149,13 +149,6 @@ Exit status is 0 if any line is selected, 1 otherwise, 2 on error.
     (error ()
       (usage-failure "~a: cannot read patterns" file))))
 
-(defun %split-lines (string)
-  "The lines of STRING, each a pattern of its own."
-  (loop for start = 0 then (1+ end)
-        for end = (position #\Newline string :start start)
-        collect (subseq string start end)
-        while end))
-
 (defun %number (value what)
   "The number that the string VALUE writes, or an error about WHAT."
   (let ((n (ignore-errors (parse-integer value))))
@@ -176,7 +169,7 @@ Exit status is 0 if any line is selected, 1 otherwise, 2 on error.
     (cond ((zerop end) nil)
           (t (when (char= (char bytes (1- end)) #\Newline)
                (decf end))
-             (%split-lines (subseq bytes 0 end))))))
+             (split-string (subseq bytes 0 end) #\Newline t)))))
 
 (defun %add-patterns (config patterns)
   (setf (config-patterns config) (append (config-patterns config) patterns)
@@ -211,7 +204,7 @@ Exit status is 0 if any line is selected, 1 otherwise, 2 on error.
   "Add an --exclude for each line of FILE."
   (unless (or (string= file "-") (probe-file (sb-ext:parse-native-namestring file)))
     (usage-failure "~a: No such file or directory" file))
-  (dolist (line (%split-lines (%file-string file)))
+  (dolist (line (split-string (%file-string file) #\Newline t))
     (let ((glob (string-right-trim '(#\Space #\Tab #\Return) line)))
       (when (plusp (length glob))
         (%add-filter config nil glob)))))
@@ -287,7 +280,7 @@ Exit status is 0 if any line is selected, 1 otherwise, 2 on error.
     (:exclude-dir (%add-dir-filter config value))
     (:color (setf (config-color config) (%color-when value)))
     (#\o (setf (config-only-matching config) t))
-    (#\e (%add-patterns config (%split-lines value)))
+    (#\e (%add-patterns config (split-string value #\Newline t)))
     (#\f (%add-patterns config (%file-patterns value)))
     ((#\i #\y) (setf (config-case-fold config) t))
     (#\v (setf (config-invert config) t))
@@ -312,7 +305,7 @@ Exit status is 0 if any line is selected, 1 otherwise, 2 on error.
     (unless (config-patterns-given config)
       (unless operands
         (usage-failure "no pattern given"))
-      (%add-patterns config (%split-lines (pop operands))))
+      (%add-patterns config (split-string (pop operands) #\Newline t)))
     (let ((digits (config-digits config)))
       (when digits
         (unless (config-before config)

@@ -55,6 +55,8 @@
    #:with-fd-status
    #:st-mode
    #:st-size
+   #:mode-type-p
+   #:+s-ifreg+
    #:errno
    #:strerror)
   (:import-from #:consutils.io

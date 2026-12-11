@@ -141,7 +141,7 @@ not collected into one line."
   "How wide -T makes the numbers of the file FD: as many digits as its size
 has, or as the largest number has if it has no size."
   (let ((most (with-fd-status (status fd)
-                (and (= (logand (st-mode status) #o170000) #o100000)
+                (and (mode-type-p (st-mode status) +s-ifreg+)
                      (st-size status)))))
     (cond ((not most) (setf most most-positive-fixnum)
                       (length (princ-to-string (1- (expt 2 63)))))

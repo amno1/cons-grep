@@ -43,6 +43,11 @@
    #:st-mode
    #:st-dev
    #:st-ino
+   #:+s-ifmt+
+   #:+s-ifdir+
+   #:+s-ifreg+
+   #:+s-iflnk+
+   #:split-string
    #:%close
    #:errno
    #:strerror

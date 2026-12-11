@@ -65,10 +65,10 @@
   "Whether PATH is a :directory, a :file, a :link or :other; and what tells it
 apart from other files.  NIL if there is no status."
   (with-file-status (status path follow)
-    (values (case (logand (st-mode status) #o170000)
-              (#o040000 :directory)
-              (#o100000 :file)
-              (#o120000 :link)
+    (values (case (logand (st-mode status) +s-ifmt+)
+              (#.+s-ifdir+ :directory)
+              (#.+s-ifreg+ :file)
+              (#.+s-iflnk+ :link)
               (t :other))
             (cons (st-dev status) (st-ino status)))))
 
