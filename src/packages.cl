@@ -46,7 +46,10 @@
    #:%close
    #:errno
    #:strerror
-   #:with-help-and-version)
+   #:with-help-and-version
+   #:*help-header*
+   #:*invocation-name*
+   #:print-version-info)
   (:export
    #:parse-cli-args
    #:print-help

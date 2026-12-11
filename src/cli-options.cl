@@ -77,7 +77,7 @@
 
 (defun print-help (&optional (stream *standard-output*))
   "Write the --help text to STREAM."
-  (write-string "Usage: grep [OPTION]... PATTERNS [FILE]...
+  (format stream "Usage: ~a [OPTION]... PATTERNS [FILE]...
 Search for PATTERNS in each FILE.
 With no FILE, or when FILE is -, read standard input.
 
@@ -130,11 +130,11 @@ With no FILE, or when FILE is -, read standard input.
   -V, --version             output version information and exit
 
 Exit status is 0 if any line is selected, 1 otherwise, 2 on error.
-" stream))
+~%~?" *invocation-name* *help-header* '("grep")))
 
 (defun print-version (&optional (stream *standard-output*))
   "Write the --version text to STREAM."
-  (write-line "grep (CL consutils) 0.1.0" stream))
+  (print-version-info "grep" "Mike Haertel and others" stream))
 
 (defun %file-string (file)
   "What FILE holds, one character for each byte; - is standard input."
