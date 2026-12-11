@@ -55,6 +55,11 @@ for LC_ALL in C C.UTF-8; do
         check -G "$pattern" text
     done
     check -E -c 'a.{20}x' states
+    for opts in -U --binary --line-buffered '-i --no-ignore-case' \
+                --binary-files=text --binary-files=without-match \
+                --binary-files=binary --binary-files=bogus; do
+        check $opts abc text bin
+    done
     check abc
     check abc -
     check -e abc -e 123 text

@@ -92,6 +92,10 @@
     ("text" #\a)
     ("with-filename" #\H)
     ("no-filename" #\h)
+    ("no-ignore-case" :no-ignore-case)
+    ("binary" #\U)
+    ("binary-files" :required :binary-files)
+    ("line-buffered" :line-buffered)
     ("help" :help)
     ("version" :version)))
 
@@ -106,6 +110,7 @@ With no FILE, or when FILE is -, read standard input.
   -e, --regexp=PATTERNS     use PATTERNS for matching
   -f, --file=FILE           take PATTERNS from FILE
   -i, --ignore-case         ignore case distinctions
+      --no-ignore-case      do not ignore case distinctions
   -v, --invert-match        select non-matching lines
   -w, --word-regexp         match only whole words
   -x, --line-regexp         match only whole lines
@@ -133,8 +138,11 @@ With no FILE, or when FILE is -, read standard input.
   -I                        treat a binary file as not matching
   -H, --with-filename       print file name with output lines
   -h, --no-filename         suppress the file name prefix on output
+      --binary-files=TYPE   binary files are binary, text or without-match
+      --line-buffered       write output as lines are found
+  -U, --binary              keep carriage returns, as is done anyway
       --help                display this help and exit
-      --version             output version information and exit
+  -V, --version             output version information and exit
 
 Exit status is 0 if any line is selected, 1 otherwise, 2 on error.
 " stream))
@@ -203,6 +211,22 @@ Exit status is 0 if any line is selected, 1 otherwise, 2 on error.
           ((any "never" "no" "none") nil)
           (t (usage-failure "~a: invalid color argument" value)))))
 
+(defun %binary-files (value)
+  "What --binary-files=VALUE asks for."
+  (cond ((string= value "binary") :binary)
+        ((string= value "text") :text)
+        ((string= value "without-match") :without-match)
+        (t (usage-failure "unknown binary-files type"))))
+
+(defun %apply-other-option (config key value)
+  (case key
+    (#\V (setf (config-action config) :version))
+    (:no-ignore-case (setf (config-case-fold config) nil))
+    (:binary-files (setf (config-text config) (%binary-files value)))
+    ;; Linux has no carriage returns to keep, and what is read from a pipe
+    ;; is written as soon as it has been searched
+    ((#\U :line-buffered) nil)))
+
 (defun %apply-output-option (config key value)
   (case key
     (#\b (setf (config-byte-offsets config) t))
@@ -222,7 +246,8 @@ Exit status is 0 if any line is selected, 1 otherwise, 2 on error.
      (setf (config-digits config)
            (min most-positive-fixnum
                 (+ (* 10 (or (config-digits config) 0))
-                   (digit-char-p key)))))))
+                   (digit-char-p key)))))
+    (t (%apply-other-option config key value))))
 
 (defun %apply-option (config key value)
   (case key
@@ -253,7 +278,7 @@ Exit status is 0 if any line is selected, 1 otherwise, 2 on error.
   "Return the configuration that the arguments ARGV ask for."
   (let* ((config (make-config))
          (operands (with-cli-args (argv :long *long-options*
-                                        :short "GEFe:f:iyvcnwxorRbqslLm:B:A:C:aIHh0123456789"
+                                        :short "GEFe:f:iyvcnwxorRbqslLm:B:A:C:aIHhVU0123456789"
                                         :fail #'usage-failure
                                         :key key
                                         :value value)
