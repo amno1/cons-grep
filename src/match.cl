@@ -103,8 +103,8 @@ repeats something and so may be costly to try at every position."
        (make-suffix-check regexp)))
 
 (defun %make-trial ()
-  "A trial that has not begun."
-  (make-array 4 :element-type 'fixnum :initial-element 0))
+  "A trial that has not begun.  A side of -1 bytes is yet to warm up."
+  (make-array 4 :element-type 'fixnum :initial-contents '(-1 0 -1 0)))
 
 (defun %compile (patterns dialect case-fold utf8 longest)
   (mapcar (lambda (pattern)
@@ -551,9 +551,12 @@ has been given fewer bytes, and time it."
          (before (%nanoseconds)))
     (setf (matcher-scan matcher) (= side 2))
     (%scan-range matcher out sap start end)
-    (incf (aref trial side) (- end start))
-    (incf (aref trial (1+ side))
-          (the fixnum (- (%nanoseconds) before)))
+    (if (minusp (aref trial side))
+        ;; making the first states is not what is to be compared
+        (setf (aref trial side) 0)
+        (progn (incf (aref trial side) (- end start))
+               (incf (aref trial (1+ side))
+                     (the fixnum (- (%nanoseconds) before)))))
     ;; unless the DFA gave up
     (when (matcher-dfa matcher)
       (%settle matcher))))
