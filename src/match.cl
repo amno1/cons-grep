@@ -158,6 +158,15 @@ WORD and WHOLE are as for MAKE-MATCHER."
         (list (format nil "~{~a~^\\|~}" patterns))
         patterns)))
 
+(defun %fixed-strings (strings word whole spans)
+  "The ones of STRINGS that need looking for.  WORD and WHOLE are as for
+MAKE-MATCHER, and SPANS is true if the matches are written."
+  (if (or word whole (notany (lambda (s) (zerop (length (the string s)))) strings))
+      strings
+      ;; every line has the empty one, and a match of it is never written
+      (let ((others (and spans (remove "" strings :test #'string=))))
+        (or others (list "")))))
+
 (defun make-matcher (patterns &key (dialect :bre) fixed case-fold (utf8 t) invert
                                    line-numbers byte-offsets quiet max-count
                                    before after (text :binary)
@@ -166,10 +175,9 @@ WORD and WHOLE are as for MAKE-MATCHER."
 regexps of DIALECT, or strings to be taken as they are if FIXED."
   (multiple-value-bind (matcher regexps)
       ;; many strings need no regexp
-      (let* ((patterns (if (and fixed (not (or word whole only colors))
-                                (member "" patterns :test #'string=))
-                           ;; every line has the empty one, and no other counts
-                           (list "")
+      (let* ((patterns (if fixed
+                           (%fixed-strings patterns word whole
+                                           (or only (and colors (not quiet))))
                            patterns))
              (set (and fixed (make-string-set patterns :case-fold case-fold
                                                       :utf8 utf8))))
@@ -182,7 +190,12 @@ regexps of DIALECT, or strings to be taken as they are if FIXED."
                                   before after text word whole only colors)
           (setf (matcher-set matcher) set)
           (values matcher regexps)))
-    (setf (matcher-shortcut matcher) (%shortcut regexps word whole))
+    ;; the empty string may have been left out of the ones looked for
+    (setf (matcher-shortcut matcher)
+          (if (and fixed (not (or word whole))
+                   (member "" patterns :test #'string=))
+              :every
+              (%shortcut regexps word whole)))
     (when (and regexps (null (rest regexps)) (not (matcher-shortcut matcher)))
       (setf (matcher-set matcher) (make-regexp-string-set (first regexps))))
     (multiple-value-bind (machine scan try)
