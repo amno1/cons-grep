@@ -100,10 +100,36 @@
   (setf (aref (output-buffer out) (output-fill out)) byte)
   (incf (output-fill out)))
 
+(defmacro %put-chars (buffer fill string type)
+  "Store a byte for each character of STRING, which is of TYPE, in BUFFER
+from FILL on."
+  `(let ((chars ,string))
+     (declare (type ,type chars))
+     (loop for i fixnum below (length chars)
+           for at fixnum from ,fill
+           do (setf (aref ,buffer at)
+                    (logand (char-code (char chars i)) 255)))))
+
 (defun output-string (out string)
   "Add STRING, one byte for each character, to OUT."
-  (loop for c across string
-        do (output-byte out (logand (char-code c) 255))))
+  (declare (type string string))
+  (let ((n (length string)))
+    (when (> n (- (length (output-buffer out)) (output-fill out)))
+      (%make-room out n))
+    (let ((buffer (output-buffer out))
+          (fill (output-fill out)))
+      (cond ((> n (- (length buffer) fill))
+             ;; longer than the whole buffer
+             (loop for c across string
+                   do (output-byte out (logand (char-code c) 255))))
+            (t
+             (typecase string
+               ((simple-array character (*))
+                (%put-chars buffer fill string (simple-array character (*))))
+               (simple-base-string
+                (%put-chars buffer fill string simple-base-string))
+               (t (%put-chars buffer fill string string)))
+             (setf (output-fill out) (+ fill n)))))))
 
 (defun output-decimal (out n)
   "Add the digits of the positive number N to OUT."
