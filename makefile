@@ -18,6 +18,7 @@ $(PROGRAM): grep.asd $(wildcard src/*.cl ../common/*.asd ../common/src/*.cl ../c
 		--eval '(asdf:make "grep")'
 
 test: $(PROGRAM)
+	$(LISP) --script tests/test-api.lisp
 	sh tests/test-gnu.sh $(PROGRAM)
 	GREP_DFA=scan sh tests/test-gnu.sh $(PROGRAM)
 

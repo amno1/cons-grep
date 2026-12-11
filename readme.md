@@ -15,6 +15,20 @@ and quote with `'…'` in every locale.
 - `--line-buffered` and `-U` are accepted and change nothing: output is written
   as input is read, and there are no carriage returns to keep.
 
+## From Lisp
+
+The system `grep/api` searches without starting a program.
+
+```lisp
+(grep.api:grep-string "two" text)      ; the matching lines, and their numbers
+(grep.api:grep "defun" '("a.cl" "b.cl") :line-numbers t)
+```
+
+Both take `:regexp-extended`, `:ignore-case`, `:invert`, `:word`,
+`:whole-line` and `:fixed`, as the options `-E -i -v -w -x -F`. `grep` also
+takes `:line-numbers`, `:count` and `:stream`, writes what the command would,
+and returns true if any line was selected. It does not walk directories.
+
 ## About
 
 A GNU `grep` clone for SBCL, on the cons-rg regexp library. Large files and
