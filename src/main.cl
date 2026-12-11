@@ -187,7 +187,9 @@ nothing, and cost memory and time in the kernel.")
 (defun %grep-open (config matcher out file fd)
   "Search FD, which is FILE.  Return the lines selected, or nil on error."
   (let* ((stdin (string= file "-"))
-         (name (if stdin "(standard input)" file)))
+         (name (if stdin
+                   (or (config-label config) "(standard input)")
+                   file)))
     (handler-case
         (multiple-value-bind (count binary)
             (grep-fd matcher out fd (and (%names-p config) name)

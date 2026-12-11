@@ -55,6 +55,13 @@ for LC_ALL in C C.UTF-8; do
         check -G "$pattern" text
     done
     check -E -c 'a.{20}x' states
+    mkdir -p ex
+    cp text ex/text; cp text ex/uni
+    printf 'te*  \n\n' > skip
+    check --exclude-from=skip -r abc ex
+    check --exclude-from=nosuch abc text
+    check --label=in -H abc
+    check --label=in -c -H abc -
     for opts in -U --binary --line-buffered '-i --no-ignore-case' \
                 --binary-files=text --binary-files=without-match \
                 --binary-files=binary --binary-files=bogus; do

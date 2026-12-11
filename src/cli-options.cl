@@ -57,6 +57,8 @@
   ;; :always, :never, or :several for more than one file
   (names :several :type (member :always :never :several))
   (patterns nil :type list)
+  ;; what standard input is called, or nil for the usual
+  (label nil :type (or null string))
   (files nil :type list))
 
 (defparameter *long-options*
@@ -96,6 +98,8 @@
     ("binary" #\U)
     ("binary-files" :required :binary-files)
     ("line-buffered" :line-buffered)
+    ("exclude-from" :required :exclude-from)
+    ("label" :required :label)
     ("help" :help)
     ("version" :version)))
 
@@ -120,6 +124,8 @@ With no FILE, or when FILE is -, read standard input.
       --include=GLOB        search only files that match GLOB
       --exclude=GLOB        skip files that match GLOB
       --exclude-dir=GLOB    skip directories that match GLOB
+      --exclude-from=FILE   skip files that match a line of FILE
+      --label=LABEL         call standard input LABEL
       --color[=WHEN]        color matches, names and numbers; WHEN is
                             always, never or auto
   -c, --count               print only a count of selected lines per FILE
@@ -218,9 +224,20 @@ Exit status is 0 if any line is selected, 1 otherwise, 2 on error.
         ((string= value "without-match") :without-match)
         (t (usage-failure "unknown binary-files type"))))
 
+(defun %exclude-from (config file)
+  "Add an --exclude for each line of FILE."
+  (unless (or (string= file "-") (probe-file (sb-ext:parse-native-namestring file)))
+    (usage-failure "~a: No such file or directory" file))
+  (dolist (line (%split-lines (%file-string file)))
+    (let ((glob (string-right-trim '(#\Space #\Tab #\Return) line)))
+      (when (plusp (length glob))
+        (%add-filter config nil glob)))))
+
 (defun %apply-other-option (config key value)
   (case key
     (#\V (setf (config-action config) :version))
+    (:exclude-from (%exclude-from config value))
+    (:label (setf (config-label config) value))
     (:no-ignore-case (setf (config-case-fold config) nil))
     (:binary-files (setf (config-text config) (%binary-files value)))
     ;; Linux has no carriage returns to keep, and what is read from a pipe
