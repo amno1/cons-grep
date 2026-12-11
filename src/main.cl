@@ -88,6 +88,13 @@
           (t :auto))))
 
 (defun %matcher (config)
+  "The matcher that CONFIG asks for."
+  (let ((matcher (%search-matcher config)))
+    (setf (matcher-group-separator matcher) (config-group-separator config))
+    matcher))
+
+(defun %search-matcher (config)
+  "The matcher of CONFIG, before what only concerns writing is set."
   (let ((utf8 (utf8-locale-p)))
     (make-matcher (%patterns config utf8)
                   :dialect (%dialect config)

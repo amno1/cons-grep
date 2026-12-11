@@ -69,6 +69,7 @@
    #:output-name
    #:output-separator
    #:matcher-colors
+   #:matcher-group-separator
    #:grep-fd
    #:clone-matcher
    #:trial-pending-p

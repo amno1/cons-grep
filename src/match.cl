@@ -58,6 +58,8 @@
   (suffix nil :type (or null suffix-check))
   ;; nil unless --color
   (colors nil :type (or null colors))
+  ;; the line between groups of context, or nil for none
+  (group-separator "--" :type (or null string))
   ;; the regexps that tell where the longest match is, for those four
   (exact nil :type list)
   (exact-registers nil :type list)
@@ -423,9 +425,10 @@ the one at START, and how many lines that is."
       (%lines-back matcher sap start (matcher-before matcher))
     (declare (type fixnum from count))
     (when (and (matcher-grouped matcher)
+               (matcher-group-separator matcher)
                (/= (+ (matcher-base matcher) from) (matcher-printed matcher)))
       (painted (out (matcher-colors matcher) colors-se)
-        (output-string out "--"))
+        (output-string out (matcher-group-separator matcher)))
       (output-byte out +newline+))
     (setf (matcher-grouped matcher) t)
     (loop for number of-type fixnum downfrom (1- (matcher-line matcher))

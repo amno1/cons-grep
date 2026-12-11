@@ -59,6 +59,7 @@
   (patterns nil :type list)
   ;; what standard input is called, or nil for the usual
   (label nil :type (or null string))
+  (group-separator "--" :type (or null string))
   (files nil :type list))
 
 (defparameter *long-options*
@@ -100,6 +101,8 @@
     ("line-buffered" :line-buffered)
     ("exclude-from" :required :exclude-from)
     ("label" :required :label)
+    ("group-separator" :required :group-separator)
+    ("no-group-separator" :no-group-separator)
     ("help" :help)
     ("version" :version)))
 
@@ -140,6 +143,8 @@ With no FILE, or when FILE is -, read standard input.
   -A, --after-context=NUM   print NUM lines of trailing context
   -C, --context=NUM         print NUM lines of output context
   -NUM                      same as --context=NUM
+      --group-separator=SEP  write SEP between groups of context
+      --no-group-separator   write nothing between them
   -a, --text                treat a binary file as text
   -I                        treat a binary file as not matching
   -H, --with-filename       print file name with output lines
@@ -238,6 +243,8 @@ Exit status is 0 if any line is selected, 1 otherwise, 2 on error.
     (#\V (setf (config-action config) :version))
     (:exclude-from (%exclude-from config value))
     (:label (setf (config-label config) value))
+    (:group-separator (setf (config-group-separator config) value))
+    (:no-group-separator (setf (config-group-separator config) nil))
     (:no-ignore-case (setf (config-case-fold config) nil))
     (:binary-files (setf (config-text config) (%binary-files value)))
     ;; Linux has no carriage returns to keep, and what is read from a pipe
