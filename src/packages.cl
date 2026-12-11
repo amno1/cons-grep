@@ -47,7 +47,7 @@
    #:errno
    #:strerror
    #:with-help-and-version
-   #:*help-header*
+   #:*package-help-header*
    #:*invocation-name*
    #:print-version-info)
   (:export

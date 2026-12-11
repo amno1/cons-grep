@@ -130,7 +130,7 @@ With no FILE, or when FILE is -, read standard input.
   -V, --version             output version information and exit
 
 Exit status is 0 if any line is selected, 1 otherwise, 2 on error.
-~%~?" *invocation-name* *help-header* '("grep")))
+~%~?" *invocation-name* *package-help-header* '("grep")))
 
 (defun print-version (&optional (stream *standard-output*))
   "Write the --version text to STREAM."
