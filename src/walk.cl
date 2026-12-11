@@ -86,6 +86,7 @@ apart from other files.  NIL if there is no status."
         ((and (= type +type-link+) (not follow)) :link)
         (t (%kind path follow))))
 
+(declaim (inline %c-bytes))
 (defun %c-bytes (string)
   "STRING, which has one character for each byte, as a C string."
   (sb-ext:string-to-octets string :external-format :latin-1

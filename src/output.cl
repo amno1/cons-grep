@@ -47,11 +47,13 @@
       (%write-all fd (sb-sys:vector-sap buffer) (output-fill out))))
   (setf (output-fill out) 0))
 
+(declaim (inline output-flush))
 (defun output-flush (out)
   "Write what OUT holds, unless it is one that keeps it."
   (when (>= (output-fd out) 0)
     (output-send out (output-fd out))))
 
+(declaim (inline output-size))
 (defun output-size (out)
   "How many bytes OUT has room for."
   (length (output-buffer out)))

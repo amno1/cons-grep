@@ -98,6 +98,7 @@ not collected into one line."
         (matcher-pending matcher) 0
         (matcher-done matcher) (zerop (matcher-max-count matcher))))
 
+(declaim (inline %splittablep))
 (defun %splittablep (matcher)
   "True if the blocks of a file can be searched apart."
   (and (not (matcher-context matcher))

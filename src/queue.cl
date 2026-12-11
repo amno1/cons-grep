@@ -68,6 +68,7 @@
 (defun %make-jobs (count)
   (coerce (loop repeat count collect (make-job)) 'simple-vector))
 
+(declaim (inline %job))
 (defun %job (ring number)
   (declare (type fixnum number))
   (let ((jobs (ring-jobs ring)))

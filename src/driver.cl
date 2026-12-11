@@ -38,6 +38,10 @@
                   thereis (and (char= (char pattern i) #\\)
                                (digit-char-p (char pattern (1+ i))))))))
 
+(declaim (inline %dialect))
+(defun %dialect (config)
+  (if (config-fixed config) :bre (config-dialect config)))
+
 (defun %join (patterns config utf8)
   "PATTERNS as one regexp where that can be done, which is faster."
   (if (and (rest patterns) (every #'%joinablep patterns))
@@ -51,9 +55,6 @@
                       patterns)))
       patterns))
 
-(defun %dialect (config)
-  (if (config-fixed config) :bre (config-dialect config)))
-
 (defun %patterns (config utf8)
   "The patterns of CONFIG, as the regexps are to be compiled from."
   (let ((patterns (if utf8
@@ -64,6 +65,7 @@
                patterns)
            config utf8)))
 
+(declaim (inline %silentp))
 (defun %silentp (config)
   "True if no lines are written."
   (or (config-quiet config) (config-count-only config)
@@ -135,6 +137,17 @@ NAME if NUL, else a colon."
   (output-string out (format nil "~d" count))
   (%end-report out))
 
+(defvar *walking* nil
+  "True while the file searched was found in a directory.")
+
+(declaim (inline %namesp))
+(defun %namesp (config)
+  (case (config-names config)
+    (:always t)
+    (:never nil)
+    (t (or *walking*
+           (not (null (rest (config-files config))))))))
+
 (defun %report (config matcher out name count binary)
   "Write what is said after the file NAME, in which COUNT lines were selected."
   (let ((colors (matcher-colors matcher)))
@@ -153,9 +166,6 @@ NAME if NUL, else a colon."
           ((and binary (plusp (matcher-selected matcher)))
            (%say (format nil "~a: binary file matches" name))))))
 
-(defvar *walking* nil
-  "True while the file searched was found in a directory.")
-
 (defvar *job* nil
   "The job that what is said belongs to, when files are searched at once.")
 
@@ -166,13 +176,6 @@ NAME if NUL, else a colon."
   (cond (*job* (push text (job-messages *job*)))
         (*say* (funcall *say* text))
         (t (diag "~a" text))))
-
-(defun %namesp (config)
-  (case (config-names config)
-    (:always t)
-    (:never nil)
-    (t (or *walking*
-           (not (null (rest (config-files config))))))))
 
 (defconstant +file-threads+ 8
   "How many files are searched at once, unless GREP_THREADS says.  More gain
@@ -359,6 +362,7 @@ OPERAND is NIL for the current directory, whose name is not written."
          ;; standard input has only one reader
          (not (member "-" files :test #'equal)))))
 
+(declaim (inline %nothingp))
 (defun %nothingp (config)
   "True if no line can be selected, whatever is in the files."
   (and (config-invert config)

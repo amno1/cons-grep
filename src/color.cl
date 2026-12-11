@@ -95,12 +95,14 @@ An entry that is not well formed ends the reading, as in GNU grep."
     (output-byte out (char-code #\[))
     (output-byte out (char-code #\K))))
 
+(declaim (inline %sgr-start))
 (defun %sgr-start (out colors params)
   "Begin the color PARAMS.  COLORS is nil when nothing is colored."
   (declare (type simple-string params))
   (when (and colors (plusp (length params)))
     (%sgr out colors params)))
 
+(declaim (inline %sgr-stop))
 (defun %sgr-stop (out colors params)
   "End the color PARAMS."
   (declare (type simple-string params))

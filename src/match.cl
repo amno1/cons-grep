@@ -188,6 +188,7 @@ WORD and WHOLE are as for MAKE-MATCHER."
 
 ;;; Where a match is
 
+(declaim (inline %word-before-p))
 (defun %word-before-p (matcher sap beg at)
   (and (> at beg)
        (word-code-p (sap-prev-codepoint sap at beg (matcher-utf8 matcher))
@@ -201,6 +202,7 @@ WORD and WHOLE are as for MAKE-MATCHER."
         (values byte (1+ at))
         (utf8-decode-sap sap at end))))
 
+(declaim (inline %word-after-p))
 (defun %word-after-p (matcher sap at end)
   (and (< at end)
        (word-code-p (%character-at matcher sap at end) (matcher-utf8 matcher))))
@@ -279,6 +281,7 @@ in the line SAP[BEG..END), or NIL."
               ((= (the fixnum found) end) :no)
               ((dfa-certain-p dfa sap start end) :yes))))))
 
+(declaim (inline %found-by-engine-p))
 (defun %found-by-engine-p (matcher sap start end)
   (loop for regexp in (matcher-regexps matcher)
         for registers in (matcher-registers matcher)
@@ -300,6 +303,7 @@ already made certain that some regexp matches in it."
 
 ;;; What is written
 
+(declaim (inline %mutedp))
 (defun %mutedp (matcher)
   "True if no line of the file is to be written."
   (or (matcher-quiet matcher)
@@ -333,6 +337,7 @@ is true if there is text to write after them."
                    (matcher-byte-offsets matcher)))
       (output-byte out 9))))
 
+(declaim (inline %matchingp))
 (defun %matchingp (matcher selected)
   "True if a line that is SELECTED, or not, has a match in it."
   (if (matcher-invert matcher) (not selected) selected))
@@ -470,6 +475,7 @@ the one at START, and how many lines that is."
                           (char-code #\-))
              (setf from (1+ end)))))
 
+(declaim (inline trial-pending-p))
 (defun trial-pending-p (matcher)
   "True if MATCHER has yet to choose between the engine and the DFA."
   (and (matcher-trial matcher)
@@ -477,6 +483,7 @@ the one at START, and how many lines that is."
        (zerop (matcher-settled matcher))
        t))
 
+(declaim (inline %answeredp))
 (defun %answeredp (matcher)
   "True if nothing more can be learnt from the file: it is binary, a line of it
 has been selected, and neither lines nor their number are to be written."
@@ -580,6 +587,7 @@ that may match next at HIT, or nil; HIT is END if it matches nowhere."
                                         sap pos stop)))))))
     (if (matcher-invert matcher) (not found) found)))
 
+(declaim (inline %count-lines))
 (defun %count-lines (matcher sap start end)
   "Pass over the lines in SAP[START..END), if they are numbered."
   (when (matcher-line-numbers matcher)
@@ -669,6 +677,7 @@ has been given fewer bytes, and time it."
         (return))
       (setf start stop))))
 
+(declaim (inline %counting-only-p))
 (defun %counting-only-p (matcher)
   "True if lines are only counted, however many of them are selected."
   (and (matcher-quiet matcher)
