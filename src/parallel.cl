@@ -48,7 +48,6 @@
           (mapcar #'make-regexp-registers (matcher-exact matcher))
           (matcher-buffer clone) nil
           (matcher-trial clone) (and (matcher-trial matcher) (%make-trial))
-          (matcher-settled clone) 0
           (matcher-suffix clone) (and (matcher-suffix matcher)
                                       (fork-suffix-check
                                        (matcher-suffix matcher)))

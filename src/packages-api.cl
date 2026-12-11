@@ -70,6 +70,7 @@
    #:matcher-colors
    #:grep-fd
    #:clone-matcher
+   #:trial-pending-p
    #:large-file-p
    #:output-send
    #:output-size))

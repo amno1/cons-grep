@@ -273,6 +273,20 @@ OPERAND is NIL for the current directory, whose name is not written."
         ((eq (job-kind job) :failure)
          (funcall record nil))))
 
+(defun %own-matcher (state matcher)
+  "The clone of MATCHER that STATE, a list of one, holds for its thread."
+  (or (first state)
+      (setf (first state) (clone-matcher matcher))))
+
+(defun %search-first (config matcher out record path)
+  "Search the file at PATH here and now, and write what is found."
+  (let ((*say* nil))
+    (handler-case
+        (funcall record (%grep-file config matcher out path))
+      (serious-condition (e)
+        (%say (format nil "~a: ~a" path e))))
+    (output-flush out)))
+
 (defun %search-at-once (config matcher out record)
   "Search the files of CONFIG in several threads."
   ;; large files are split between as many, which was faster than more
@@ -284,12 +298,22 @@ OPERAND is NIL for the current directory, whose name is not written."
        (%search-operands
         config
         (lambda (path)
-          (%put ring :file :path path :walking *walking*)
+          ;; Files are searched in turn until the choice between engine
+          ;; and DFA is made, for the threads to start from it and from the
+          ;; states made so far.  Timed against each other, they cannot tell.
+          (if (and (zerop (ring-put ring)) (trial-pending-p matcher))
+              (%search-first config matcher out record path)
+              (%put ring :file :path path :walking *walking*))
           t)
         (lambda () (%put ring :failure)))))
-   (lambda () (clone-matcher matcher))
-   (lambda (job state) (%perform config job state))
-   (lambda (job state) (%emit config job state out record))))
+   ;; each thread's matcher is cloned when it first has use for one
+   (lambda () (list nil))
+   (lambda (job state)
+     (when (eq (job-kind job) :file)
+       (%perform config job (%own-matcher state matcher))))
+   (lambda (job state)
+     (%emit config job (and (job-large job) (%own-matcher state matcher))
+            out record))))
 
 (defun %search-in-turn (config matcher out record)
   "Search the files of CONFIG one after another."

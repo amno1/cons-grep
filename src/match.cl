@@ -433,6 +433,13 @@ the one at START, and how many lines that is."
                           (char-code #\-))
              (setf from (1+ end)))))
 
+(defun trial-pending-p (matcher)
+  "True if MATCHER has yet to choose between the engine and the DFA."
+  (and (matcher-trial matcher)
+       (matcher-dfa matcher)
+       (zerop (matcher-settled matcher))
+       t))
+
 (defun %answered-p (matcher)
   "True if nothing more can be learnt from the file: it is binary, a line of it
 has been selected, and neither lines nor their number are to be written."
