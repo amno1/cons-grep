@@ -30,6 +30,7 @@
    #:fixnum-vector
    #:required-string-position
    #:required-string-p
+   #:regexp-every-line-p
    #:plain-string-p
    #:line-dfa
    #:make-line-dfa

@@ -55,6 +55,12 @@ for LC_ALL in C C.UTF-8; do
         check -G "$pattern" text
     done
     check -E -c 'a.{20}x' states
+    for p in '$' '^' 'x*' '(abc)?' '^x*' 'x*$' 'q|$' '^$' '^a*$' '\b' 'a*b*'; do
+        for opts in -n -c -v -o -w -x '-m2 -n' '-A1 -n'; do
+            check -E $opts "$p" text uni bin
+        done
+    done
+    check -n -e zzz -e '$' text
     [ -p pipes/p ] || { mkdir -p pipes && mkfifo pipes/p && cp text pipes/f; }
     for opts in '-d read' '-d skip' '-d recurse' --directories=bogus \
                 '-r -d skip' '-d skip -r' '-D skip' --devices=bogus; do

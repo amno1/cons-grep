@@ -33,6 +33,9 @@
   (invert nil :type boolean)
   ;; the one regexp is a string, so finding it is the match
   (plain nil :type boolean)
+  ;; what is known of the lines that match without searching for them: that
+  ;; every line does
+  (shortcut nil :type (member nil :every))
   (line-numbers nil :type boolean)
   (byte-offsets nil :type boolean)
   ;; no lines are written, only counted
@@ -117,6 +120,12 @@ repeats something and so may be costly to try at every position."
   "A trial that has not begun.  A side of -1 bytes is yet to warm up."
   (make-array 4 :element-type 'fixnum :initial-contents '(-1 0 -1 0)))
 
+(defun %shortcut (regexps word whole)
+  "How the lines that REGEXPS select may be found without searching, or nil.
+WORD and WHOLE are as for MAKE-MATCHER."
+  (cond ((or word whole) nil)
+        ((some #'regexp-every-line-p regexps) :every)))
+
 (defun %compile (patterns dialect case-fold utf8 longest)
   (mapcar (lambda (pattern)
             (compile-regexp pattern :dialect dialect :case-fold case-fold
@@ -132,7 +141,9 @@ repeats something and so may be costly to try at every position."
       (%matcher-without-dfa patterns dialect case-fold utf8 invert
                             line-numbers byte-offsets quiet max-count
                             before after text word whole only colors)
-    (multiple-value-bind (machine scan try) (%dfa-use regexps dfa)
+    (setf (matcher-shortcut matcher) (%shortcut regexps word whole))
+    (multiple-value-bind (machine scan try)
+        (%dfa-use (and (not (matcher-shortcut matcher)) regexps) dfa)
       (when machine
         (setf (matcher-dfa matcher) machine
               (matcher-scan matcher) (and scan t)
@@ -527,7 +538,8 @@ comes next, END if none does, or -1 if that cannot be told."
 that may match next at HIT, or nil; HIT is END if it matches nowhere."
   (declare (type fixnum pos stop hit end))
   (let ((found
-          (cond ((and only (or (> hit stop) (= hit end))) nil)
+          (cond ((eq (matcher-shortcut matcher) :every) t)
+                ((and only (or (> hit stop) (= hit end))) nil)
                 ((and only (matcher-plain matcher)) t)
                 (t (%line-matches-p
                     matcher sap pos stop
@@ -666,7 +678,10 @@ true if the first of them is to be.  Return where the next line begins."
            (type fixnum start end))
   (let* ((regexps (matcher-regexps matcher))
          ;; With one regexp, lines without its string need no matching.
-         (only (and regexps (null (rest regexps)) (first regexps)))
+         (only (and regexps
+                    (null (rest regexps))
+                    (not (eq (matcher-shortcut matcher) :every))
+                    (first regexps)))
          (pos start)
          (hit -1))
     (declare (type fixnum pos hit))
