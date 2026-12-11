@@ -55,6 +55,13 @@ for LC_ALL in C C.UTF-8; do
         check -G "$pattern" text
     done
     check -E -c 'a.{20}x' states
+    for opts in -n -b -H '-n -b' '-H -n' '-o -n' '-A1 -n' '-C1 -b -H' \
+                '--color=always -n' '-c -H' '-Z -H -n'; do
+        check -T $opts abc text uni
+        check -T $opts '' text
+    done
+    check -T -n abc
+    check -T -n 'line 39999 ' big
     for opts in -n -c -l -L -o '-A1 -H' --color=always; do
         check -Z $opts abc text uni
     done

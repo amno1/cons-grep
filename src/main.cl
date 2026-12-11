@@ -91,7 +91,8 @@
   "The matcher that CONFIG asks for."
   (let ((matcher (%search-matcher config)))
     (setf (matcher-group-separator matcher) (config-group-separator config)
-          (matcher-null-names matcher) (config-null-names config))
+          (matcher-null-names matcher) (config-null-names config)
+          (matcher-initial-tab matcher) (config-initial-tab config))
     matcher))
 
 (defun %search-matcher (config)

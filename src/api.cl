@@ -135,12 +135,26 @@ not collected into one line."
                (when (zerop n)
                  (return))))))
 
+(defun %number-width (matcher fd)
+  "How wide -T makes the numbers of the file FD: as many digits as its size
+has, or as the largest number has if it has no size."
+  (let ((most (with-fd-status (status fd)
+                (and (= (logand (st-mode status) #o170000) #o100000)
+                     (st-size status)))))
+    (cond ((not most) (setf most most-positive-fixnum)
+                      (length (princ-to-string (1- (expt 2 63)))))
+          (t (when (matcher-line-numbers matcher)
+               (incf most))
+             (length (princ-to-string most))))))
+
 (defun grep-fd (matcher out fd &optional name (threads 1))
   "Select the lines read from FD, writing them to OUT with NAME before each.
 
 THREADS is how many may search a large regular file.  Return the number of
 lines selected, and true if the data held a NUL byte."
   (%start-file matcher name)
+  (when (matcher-initial-tab matcher)
+    (setf (matcher-width matcher) (%number-width matcher fd)))
   (let ((size (and (> threads 1) (%splittable-p matcher)
                    (%large-file-size fd))))
     (if size

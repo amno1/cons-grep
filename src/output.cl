@@ -112,4 +112,14 @@
     (output-decimal out (floor n 10)))
   (output-byte out (+ (char-code #\0) (mod n 10))))
 
+(defun output-number (out n width)
+  "Add the digits of N to OUT, after the spaces that make them WIDTH bytes."
+  (declare (type (and fixnum unsigned-byte) n width))
+  (loop repeat (- width (loop for rest fixnum = (floor n 10)
+                                then (floor rest 10)
+                              count t
+                              until (zerop rest)))
+        do (output-byte out 32))
+  (output-decimal out n))
+
 ;;; output.cl ends here

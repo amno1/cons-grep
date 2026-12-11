@@ -60,6 +60,9 @@
   (colors nil :type (or null colors))
   ;; the line between groups of context, or nil for none
   (group-separator "--" :type (or null string))
+  ;; a tab begins each line's text, and numbers are WIDTH bytes wide
+  (initial-tab nil :type boolean)
+  (width 0 :type (integer 0 32))
   ;; a file name is followed by a NUL byte
   (null-names nil :type boolean)
   ;; the regexps that tell where the longest match is, for those four
@@ -287,8 +290,9 @@ already made certain that some regexp matches in it."
   (or (matcher-quiet matcher)
       (and (matcher-binary matcher) (eq (matcher-text matcher) :binary))))
 
-(defun %write-head (matcher out offset number separator)
-  "Write the fields before the line, or match, at OFFSET in the buffer."
+(defun %write-head (matcher out offset number separator textp)
+  "Write the fields before the line, or match, at OFFSET in the buffer.  TEXTP
+is true if there is text to write after them."
   (declare (type fixnum offset number)
            (type (unsigned-byte 8) separator))
   (let ((colors (matcher-colors matcher))
@@ -300,12 +304,19 @@ already made certain that some regexp matches in it."
           (output-separator out colors separator)))
     (when (matcher-line-numbers matcher)
       (painted (out colors colors-ln)
-        (output-decimal out number))
+        (output-number out number (matcher-width matcher)))
       (output-separator out colors separator))
     (when (matcher-byte-offsets matcher)
       (painted (out colors colors-bn)
-        (output-decimal out (+ (matcher-base matcher) offset)))
-      (output-separator out colors separator))))
+        (output-number out (+ (matcher-base matcher) offset)
+                       (matcher-width matcher)))
+      (output-separator out colors separator))
+    (when (and textp
+               (matcher-initial-tab matcher)
+               (or name
+                   (matcher-line-numbers matcher)
+                   (matcher-byte-offsets matcher)))
+      (output-byte out 9))))
 
 (defun %matching-p (matcher selected)
   "True if a line that is SELECTED, or not, has a match in it."
@@ -327,7 +338,7 @@ already made certain that some regexp matches in it."
                (unless at
                  (return))
                (cond ((> to at)
-                      (%write-head matcher out at number separator)
+                      (%write-head matcher out at number separator t)
                       (%sgr-start out colors params)
                       (output-bytes out sap at to)
                       (%sgr-stop out colors params)
@@ -398,7 +409,7 @@ SEPARATOR is a colon for a selected line."
            (type (unsigned-byte 8) separator))
   (let ((selected (= separator (char-code #\:))))
     (cond ((not (matcher-only matcher))
-           (%write-head matcher out start number separator)
+           (%write-head matcher out start number separator (< start end))
            (if (matcher-colors matcher)
                (%write-colored matcher out sap start end selected)
                (output-bytes out sap start end))

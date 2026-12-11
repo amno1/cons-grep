@@ -70,6 +70,7 @@
    #:output-name
    #:output-separator
    #:matcher-colors
+   #:matcher-initial-tab
    #:matcher-null-names
    #:matcher-group-separator
    #:grep-fd
