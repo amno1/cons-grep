@@ -245,12 +245,23 @@ nothing, and cost memory and time in the kernel.")
          (:directory (%skipped-dir-p config (%suffixes operand)))
          ((:file :other) (%skipped-p config (%suffixes operand))))))
 
+(defun %left-alone-p (config operand)
+  "True if -d or -D says to pass over OPERAND, named on the command line."
+  (and (or (config-skip-directories config)
+           (eq (config-devices config) :skip))
+       operand
+       (string/= operand "-")
+       (case (%kind operand t)
+         (:directory (config-skip-directories config))
+         (:other (eq (config-devices config) :skip)))))
+
 (defun %grep-operand (config operand search fail)
   "Call SEARCH on OPERAND, or on the files under it, and FAIL if some of
 those could not be found.
 
 OPERAND is NIL for the current directory, whose name is not written."
   (cond ((%skipped-operand-p config operand))
+        ((%left-alone-p config operand))
         ((and (config-recurse config)
               (or (null operand)
                   (and (string/= operand "-")
@@ -389,6 +400,7 @@ OPERAND is NIL for the current directory, whose name is not written."
   (let ((config (parse-cli (rest sb-ext:*posix-argv*))))
     (case (config-action config)
       (:help (print-help *standard-output*) 0)
+      (:refused 1)
       (:version (format t "grep (CL consutils) 0.1.0~%") 0)
       (t (handler-case (%run config)
            (invalid-regexp (e)

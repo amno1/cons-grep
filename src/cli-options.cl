@@ -21,7 +21,7 @@
 (declaim (optimize (speed 3) (safety 1)))
 
 (defstruct (config (:copier nil))
-  (action :run :type (member :run :help :version))
+  (action :run :type (member :run :help :version :refused))
   (dialect :bre :type (member :bre :ere))
   (case-fold nil :type boolean)
   (invert nil :type boolean)
@@ -62,6 +62,9 @@
   (group-separator "--" :type (or null string))
   (null-names nil :type boolean)
   (initial-tab nil :type boolean)
+  ;; -d skip, and -D, which when nil reads the devices that are named only
+  (skip-directories nil :type boolean)
+  (devices nil :type (member nil :read :skip))
   (files nil :type list))
 
 (defparameter *long-options*
@@ -107,6 +110,8 @@
     ("no-group-separator" :no-group-separator)
     ("null" #\Z)
     ("initial-tab" #\T)
+    ("directories" :required #\d)
+    ("devices" :required #\D)
     ("help" :help)
     ("version" :version)))
 
@@ -128,6 +133,8 @@ With no FILE, or when FILE is -, read standard input.
   -o, --only-matching       show only the parts of lines that match
   -r, --recursive           read all files under each directory
   -R, --dereference-recursive  likewise, following all symbolic links
+  -d, --directories=ACTION  read, recurse or skip directories
+  -D, --devices=ACTION      read or skip devices, FIFOs and sockets
       --include=GLOB        search only files that match GLOB
       --exclude=GLOB        skip files that match GLOB
       --exclude-dir=GLOB    skip directories that match GLOB
@@ -244,6 +251,24 @@ Exit status is 0 if any line is selected, 1 otherwise, 2 on error.
       (when (plusp (length glob))
         (%add-filter config nil glob)))))
 
+(defun %directories (config value)
+  "Take in --directories=VALUE."
+  (cond ((string= value "recurse")
+         (unless (config-recurse config)
+           (setf (config-recurse config) :plain)))
+        ((or (string= value "read") (string= value "skip"))
+         (setf (config-recurse config) nil))
+        ;; GNU exits with 1 for this one, not 2
+        (t (diag "invalid argument '~a' for '--directories'" value)
+           (setf (config-action config) :refused)))
+  (setf (config-skip-directories config) (string= value "skip")))
+
+(defun %devices (value)
+  "What --devices=VALUE asks for."
+  (cond ((string= value "read") :read)
+        ((string= value "skip") :skip)
+        (t (usage-failure "unknown devices method"))))
+
 (defun %apply-other-option (config key value)
   (case key
     (#\V (setf (config-action config) :version))
@@ -253,6 +278,8 @@ Exit status is 0 if any line is selected, 1 otherwise, 2 on error.
     (:no-group-separator (setf (config-group-separator config) nil))
     (#\Z (setf (config-null-names config) t))
     (#\T (setf (config-initial-tab config) t))
+    (#\d (%directories config value))
+    (#\D (setf (config-devices config) (%devices value)))
     (:no-ignore-case (setf (config-case-fold config) nil))
     (:binary-files (setf (config-text config) (%binary-files value)))
     ;; Linux has no carriage returns to keep, and what is read from a pipe
@@ -310,7 +337,7 @@ Exit status is 0 if any line is selected, 1 otherwise, 2 on error.
   "Return the configuration that the arguments ARGV ask for."
   (let* ((config (make-config))
          (operands (with-cli-args (argv :long *long-options*
-                                        :short "GEFe:f:iyvcnwxorRbqslLm:B:A:C:aIHhVUZT0123456789"
+                                        :short "GEFe:f:d:D:iyvcnwxorRbqslLm:B:A:C:aIHhVUZT0123456789"
                                         :fail #'usage-failure
                                         :key key
                                         :value value)
