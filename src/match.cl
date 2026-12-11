@@ -611,6 +611,37 @@ has been given fewer bytes, and time it."
         (return))
       (setf start stop))))
 
+(defun %counting-only-p (matcher)
+  "True if lines are only counted, however many of them are selected."
+  (and (matcher-quiet matcher)
+       (not (matcher-context matcher))
+       (= (matcher-max-count matcher) most-positive-fixnum)))
+
+(defun %empty-run (sap pos end)
+  "How many newlines follow one another in SAP from POS, before END."
+  (declare (type sb-sys:system-area-pointer sap)
+           (type fixnum pos end))
+  (let ((at pos))
+    (declare (type fixnum at))
+    (loop while (and (<= (+ at 8) end)
+                     (= (sb-sys:sap-ref-64 sap at) #x0a0a0a0a0a0a0a0a))
+          do (incf at 8))
+    (loop while (and (< at end)
+                     (= (sb-sys:sap-ref-8 sap at) +newline+))
+          do (incf at))
+    (- at pos)))
+
+(defun %count-empty (matcher sap pos end selected)
+  "Count the empty lines from POS on at once, as all are alike.  SELECTED is
+true if the first of them is to be.  Return where the next line begins."
+  (declare (type fixnum pos end))
+  (let ((count (%empty-run sap pos end)))
+    (declare (type fixnum count))
+    (when selected
+      (incf (matcher-selected matcher) count))
+    (incf (matcher-line matcher) count)
+    (+ pos count)))
+
 (defun %scan-range (matcher out sap start end)
   "Do the work of %SCAN-LINES."
   (declare (type sb-sys:system-area-pointer sap)
@@ -639,11 +670,16 @@ has been given fewer bytes, and time it."
              (let* ((newline (simd-find-u8-sap-forward sap pos end +newline+))
                     (stop (if (< newline 0) end newline)))
                (declare (type fixnum newline stop))
-               (if (and (not (matcher-done matcher))
-                        (%selects-p matcher sap pos stop end only hit))
-                   (%select matcher out sap pos stop)
-                   (%trailing matcher out sap pos stop))
-               (incf (matcher-line matcher))
-               (setf pos (1+ stop))))))
+               (let ((selected (and (not (matcher-done matcher))
+                                    (%selects-p matcher sap pos stop
+                                                end only hit))))
+                 (cond ((and (= stop pos) (%counting-only-p matcher))
+                        (setf pos (%count-empty matcher sap pos end
+                                                selected)))
+                       (t (if selected
+                              (%select matcher out sap pos stop)
+                              (%trailing matcher out sap pos stop))
+                          (incf (matcher-line matcher))
+                          (setf pos (1+ stop)))))))))
 
 ;;; match.cl ends here
