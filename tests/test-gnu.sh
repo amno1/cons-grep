@@ -61,6 +61,15 @@ for LC_ALL in C C.UTF-8; do
         done
     done
     check -n -e zzz -e '$' text
+    # more than sixteen strings are looked for with a table
+    many='-e abc -e abcd -e bcd -e cd -e d -e he -e she -e his -e hers -e ushers
+          -e aa -e aaa -e a.c -e [x] -e a|b -e é -e åäö -e q1 -e q2 -e q3'
+    for opts in -n -c -vc -i -iw -w -x -o -on -ob -ow -oi '-n -A1' '-b -m3' -l -wv; do
+        set -f
+        for f in text uni bin; do check -F $opts $many "$f"; done
+        set +f
+    done
+
     # patterns that end a line are read back from the end of each line
     for p in '[a-z]$' '([a-z]+)+$' '[^a]$' '(abc|[0-9])$' '\b[a-z]+$' \
              '^[a-z]*$' ' +$' '[[:alpha:]]+$' '.{5}$' '\w+$'; do

@@ -44,11 +44,15 @@
 
 (defun %join (patterns config utf8)
   "PATTERNS as one regexp where that can be done, which is faster."
-  (if (and (rest patterns) (every #'%joinablep patterns))
+  (if (and (rest patterns)
+           ;; in an escaped string, a digit after a backslash refers to nothing
+           (or (config-fixed config) (every #'%joinablep patterns))
+           (notany (lambda (pattern) (zerop (length pattern))) patterns))
       (progn
-        ;; each has to be a regexp on its own
-        (dolist (pattern patterns)
-          (compile-regexp pattern :dialect (%dialect config) :utf8 utf8))
+        ;; each has to be a regexp on its own, as an escaped string is
+        (unless (config-fixed config)
+          (dolist (pattern patterns)
+            (compile-regexp pattern :dialect (%dialect config) :utf8 utf8)))
         (list (format nil (if (eq (%dialect config) :ere)
                               "~{~a~^|~}"
                               "~{~a~^\\|~}")

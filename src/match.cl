@@ -59,6 +59,8 @@
   (settled 0 :type fixnum)
   ;; finds the lines by reading back from their ends, or nil
   (ending nil :type (or null line-dfa))
+  ;; the strings the one regexp is a choice among, if there are many
+  (set nil :type (or null string-set))
   ;; reads back from the string every match ends with, or nil
   (suffix nil :type (or null suffix-check))
   ;; nil unless --color
@@ -148,8 +150,13 @@ WORD and WHOLE are as for MAKE-MATCHER."
                             line-numbers byte-offsets quiet max-count
                             before after text word whole only colors)
     (setf (matcher-shortcut matcher) (%shortcut regexps word whole))
+    (when (and regexps (null (rest regexps)) (not (matcher-shortcut matcher)))
+      (setf (matcher-set matcher) (make-regexp-string-set (first regexps))))
     (multiple-value-bind (machine scan try)
-        (%dfa-use (and (not (matcher-shortcut matcher)) regexps) dfa)
+        (%dfa-use (and (not (matcher-shortcut matcher))
+                       (not (matcher-set matcher))
+                       regexps)
+                  dfa)
       (when machine
         (setf (matcher-dfa matcher) machine
               (matcher-scan matcher) (and scan t)
@@ -232,6 +239,22 @@ WORD and WHOLE are as for MAKE-MATCHER."
           do (decf to)))
   to)
 
+(declaim (inline %match-by))
+(defun %match-by (matcher regexp registers sap beg from end limit)
+  "Where the longest match at FROM that ends by LIMIT ends, or -1."
+  (declare (type fixnum beg from end limit))
+  (if (matcher-set matcher)
+      (string-set-match (matcher-set matcher) sap from limit)
+      (match-in-sap regexp sap from beg end limit registers)))
+
+(defun %search-by (matcher regexp registers sap beg from end)
+  "Where the first match at or after FROM begins and ends, or nil."
+  (declare (type fixnum beg from end))
+  (if (matcher-set matcher)
+      (string-set-next (matcher-set matcher) sap from end)
+      (let ((at (search-sap regexp sap from end beg end end registers)))
+        (and at (values at (aref (the fixnum-vector registers) 1))))))
+
 (defun %word-end (matcher regexp registers sap beg from to end)
   "Return where the longest match of REGEXP at FROM that ends a word ends, TO
 being where the longest ends, or NIL."
@@ -239,8 +262,8 @@ being where the longest ends, or NIL."
   (loop while (%word-after-p matcher sap to end)
         do (when (= to from)
              (return-from %word-end nil))
-           (setf to (match-in-sap regexp sap from beg end
-                                  (%shorter matcher sap from to) registers))
+           (setf to (%match-by matcher regexp registers sap beg from end
+                               (%shorter matcher sap from to)))
            (when (< to 0)
              (return-from %word-end nil)))
   to)
@@ -250,22 +273,24 @@ being where the longest ends, or NIL."
 in the line SAP[BEG..END), or NIL."
   (declare (type fixnum beg from end))
   (loop
-    (let ((at (search-sap regexp sap from end beg end end registers)))
+    (multiple-value-bind (at to)
+        (%search-by matcher regexp registers sap beg from end)
+      (declare (type (or null fixnum) at to))
       (unless at
         (return nil))
-      (let ((to (aref (the fixnum-vector registers) 1)))
-        (cond ((matcher-whole matcher)
-               (return (and (= at beg) (= to end) (values at to))))
-              ((not (matcher-word matcher))
-               (return (values at to))))
-        (let ((word-end (and (not (%word-before-p matcher sap beg at))
-                             (%word-end matcher regexp registers
-                                        sap beg at to end))))
-          (when word-end
-            (return (values at word-end))))
-        (when (>= at end)
-          (return nil))
-        (setf from (nth-value 1 (%character-at matcher sap at end)))))))
+      (setf to (the fixnum to))
+      (cond ((matcher-whole matcher)
+             (return (and (= at beg) (= to end) (values at to))))
+            ((not (matcher-word matcher))
+             (return (values at to))))
+      (let ((word-end (and (not (%word-before-p matcher sap beg at))
+                           (%word-end matcher regexp registers
+                                      sap beg at to end))))
+        (when word-end
+          (return (values at word-end))))
+      (when (>= at end)
+        (return nil))
+      (setf from (nth-value 1 (%character-at matcher sap at end))))))
 
 (defun %next-match (matcher sap beg from end)
   "As %NEXT-OF for all the regexps: the first match, and the longest there."
@@ -306,6 +331,7 @@ in the line SAP[BEG..END), or NIL."
   "True if the line SAP[START..END) matches.  FOUND is true if the DFA has
 already made certain that some regexp matches in it."
   (and (or found
+           (matcher-set matcher)
            (let ((suffix (matcher-suffix matcher)))
              (and (or (not suffix)
                       (suffix-may-match-p suffix sap start end))
@@ -575,6 +601,8 @@ comes next, END if none does, or -1 if that cannot be told."
   (let ((dfa (matcher-dfa matcher)))
     (cond ((eq (matcher-shortcut matcher) :empty)
            (%empty-line sap pos end))
+          ((matcher-set matcher)
+           (string-set-search (matcher-set matcher) sap pos end))
           ((and dfa (matcher-ending matcher))
            (line-end-search (matcher-ending matcher) sap pos end))
           ((and dfa (matcher-scan matcher))

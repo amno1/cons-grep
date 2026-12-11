@@ -40,6 +40,11 @@
    #:fork-line-dfa
    #:dfa-search
    #:make-ending-dfa
+                #:string-set
+                #:make-regexp-string-set
+                #:string-set-search
+                #:string-set-match
+                #:string-set-next
    #:line-end-search
    #:dfa-certain-p
    #:suffix-check
