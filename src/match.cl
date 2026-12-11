@@ -550,7 +550,9 @@ that may match next at HIT, or nil; HIT is END if it matches nowhere."
         (when (or (> engine (* 4 dfa))
                   (and (>= (aref trial 0) +sample+)
                        (>= (aref trial 2) +sample+)))
-          (setf (matcher-scan matcher) (< dfa engine)
+          ;; the DFA unless the engine is a quarter faster: a tie on a
+          ;; sample says little, and the engine is the one that can go wrong
+          (setf (matcher-scan matcher) (< (* 4 dfa) (* 5 engine))
                 (matcher-settled matcher) +retry+)
           (fill trial 0))))))
 
