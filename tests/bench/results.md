@@ -54,3 +54,21 @@ With `-o` on the tree (before the Teddy limit was raised): pn100 32 (rg 29, gnu
 
 100 strings 150 ms and 1000 strings 2.3 s, when each set went to the regexp
 engine.
+
+## Tried: four lanes and skipping to first bytes
+
+`prN`/`psN` are N names with `~q` appended, so that nothing matches; `pz1000`
+is 1000 names with `Zz` in front, so that all begin alike.  Before -> after,
+63 MB with one thread / tree.
+
+| set      | 63 MB      | tree     | path                                |
+|----------|------------|----------|-------------------------------------|
+| ps1000   | 124 -> 56  | 74 -> 38 | four lanes                          |
+| pr10000  | 141 -> 101 | 89 -> 62 | four lanes                          |
+| pr44145  | 414 -> 383 | 143 -> 145 | one lane, too few states have rows |
+| pn44145  | 232 -> 216 | 82 -> 78 | one lane                            |
+| pz1000   | 116 -> 16  | 77 -> 19 | skip to `Z`                         |
+| pn1000   | 154 -> 69  | 36 -> 17 | skip to `-` or `A`                  |
+
+Four lanes at 44145 rare strings, without the rows limit: 328 -> 409, which is
+why they need one state in eight to have a row.
