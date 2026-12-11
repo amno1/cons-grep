@@ -90,7 +90,8 @@
 (defun %matcher (config)
   "The matcher that CONFIG asks for."
   (let ((matcher (%search-matcher config)))
-    (setf (matcher-group-separator matcher) (config-group-separator config))
+    (setf (matcher-group-separator matcher) (config-group-separator config)
+          (matcher-null-names matcher) (config-null-names config))
     matcher))
 
 (defun %search-matcher (config)
@@ -125,11 +126,14 @@
   (output-string out (string #\Newline))
   (output-flush out))
 
-(defun %write-count (out colors name count)
-  "Write COUNT, after the file NAME unless that is nil."
+(defun %write-count (out colors name count nul)
+  "Write COUNT, after the file NAME unless that is nil.  A NUL byte follows
+NAME if NUL, else a colon."
   (when name
     (output-name out colors name)
-    (output-separator out colors (char-code #\:)))
+    (if nul
+        (output-byte out 0)
+        (output-separator out colors (char-code #\:))))
   (output-string out (format nil "~d" count))
   (%end-report out))
 
@@ -141,9 +145,13 @@
            (when (eq (config-list config)
                      (if (plusp count) :with :without))
              (output-name out colors name)
-             (%end-report out)))
+             (if (config-null-names config)
+                 (progn (output-byte out 0)
+                        (output-flush out))
+                 (%end-report out))))
           ((config-count-only config)
-           (%write-count out colors (and (%names-p config) name) count))
+           (%write-count out colors (and (%names-p config) name) count
+                         (config-null-names config)))
           ((and binary (plusp (matcher-selected matcher)))
            (%say (format nil "~a: binary file matches" name))))))
 

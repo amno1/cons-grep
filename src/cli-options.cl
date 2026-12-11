@@ -60,6 +60,7 @@
   ;; what standard input is called, or nil for the usual
   (label nil :type (or null string))
   (group-separator "--" :type (or null string))
+  (null-names nil :type boolean)
   (files nil :type list))
 
 (defparameter *long-options*
@@ -103,6 +104,7 @@
     ("label" :required :label)
     ("group-separator" :required :group-separator)
     ("no-group-separator" :no-group-separator)
+    ("null" #\Z)
     ("help" :help)
     ("version" :version)))
 
@@ -151,6 +153,7 @@ With no FILE, or when FILE is -, read standard input.
   -h, --no-filename         suppress the file name prefix on output
       --binary-files=TYPE   binary files are binary, text or without-match
       --line-buffered       write output as lines are found
+  -Z, --null                write a NUL byte after a file name
   -U, --binary              keep carriage returns, as is done anyway
       --help                display this help and exit
   -V, --version             output version information and exit
@@ -245,6 +248,7 @@ Exit status is 0 if any line is selected, 1 otherwise, 2 on error.
     (:label (setf (config-label config) value))
     (:group-separator (setf (config-group-separator config) value))
     (:no-group-separator (setf (config-group-separator config) nil))
+    (#\Z (setf (config-null-names config) t))
     (:no-ignore-case (setf (config-case-fold config) nil))
     (:binary-files (setf (config-text config) (%binary-files value)))
     ;; Linux has no carriage returns to keep, and what is read from a pipe
@@ -302,7 +306,7 @@ Exit status is 0 if any line is selected, 1 otherwise, 2 on error.
   "Return the configuration that the arguments ARGV ask for."
   (let* ((config (make-config))
          (operands (with-cli-args (argv :long *long-options*
-                                        :short "GEFe:f:iyvcnwxorRbqslLm:B:A:C:aIHhVU0123456789"
+                                        :short "GEFe:f:iyvcnwxorRbqslLm:B:A:C:aIHhVUZ0123456789"
                                         :fail #'usage-failure
                                         :key key
                                         :value value)

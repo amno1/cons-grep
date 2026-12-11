@@ -55,6 +55,9 @@ for LC_ALL in C C.UTF-8; do
         check -G "$pattern" text
     done
     check -E -c 'a.{20}x' states
+    for opts in -n -c -l -L -o '-A1 -H' --color=always; do
+        check -Z $opts abc text uni
+    done
     for opts in --no-group-separator --group-separator= --group-separator=%%; do
         check $opts -A1 abc text uni
         check $opts -C1 -n needle big

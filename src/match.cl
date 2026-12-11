@@ -60,6 +60,8 @@
   (colors nil :type (or null colors))
   ;; the line between groups of context, or nil for none
   (group-separator "--" :type (or null string))
+  ;; a file name is followed by a NUL byte
+  (null-names nil :type boolean)
   ;; the regexps that tell where the longest match is, for those four
   (exact nil :type list)
   (exact-registers nil :type list)
@@ -293,7 +295,9 @@ already made certain that some regexp matches in it."
         (name (matcher-name matcher)))
     (when name
       (output-name out colors name)
-      (output-separator out colors separator))
+      (if (matcher-null-names matcher)
+          (output-byte out 0)
+          (output-separator out colors separator)))
     (when (matcher-line-numbers matcher)
       (painted (out colors colors-ln)
         (output-decimal out number))

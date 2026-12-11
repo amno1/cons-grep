@@ -64,11 +64,13 @@
    #:output
    #:make-output
    #:output-flush
+   #:output-byte
    #:output-string
    #:parse-colors
    #:output-name
    #:output-separator
    #:matcher-colors
+   #:matcher-null-names
    #:matcher-group-separator
    #:grep-fd
    #:clone-matcher
