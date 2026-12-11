@@ -17,7 +17,8 @@
 ;;; Commentary:
 
 ;;; Selects the lines of a descriptor that match any of some regexps, and
-;;; writes them.  Lines are matched where they were read, as bytes.
+;;; writes them.  Lines are matched where they were read, as bytes.  GREP-STRING
+;;; and GREP are the same from Lisp, over a string and over files.
 
 ;;; Code:
 
@@ -161,5 +162,125 @@ lines selected, and true if the data held a NUL byte."
         (%grep-parallel matcher out fd size threads)
         (%grep-stream matcher out fd)))
   (values (matcher-selected matcher) (matcher-binary matcher)))
+
+;;; From Lisp
+
+(defun escape-pattern (string)
+  "A basic regexp that matches STRING and nothing else."
+  (with-output-to-string (s)
+    (loop for c across string
+          do (when (find c ".[*^$\\")
+               (write-char #\\ s))
+             (write-char c s))))
+
+(defun %lines (string)
+  "The lines of STRING.  A newline at its end does not begin another."
+  (loop with end = (length string)
+        for start = 0 then (1+ newline)
+        while (< start end)
+        for newline = (or (position #\Newline string :start start) end)
+        collect (subseq string start newline)))
+
+(defun %pattern-list (pattern fixed)
+  "The regexps of PATTERN, a string or a list of them.  Each line of a string
+is one of them, taken as it is if FIXED."
+  (declare (sb-ext:muffle-conditions sb-ext:compiler-note))
+  (let ((patterns (loop for string in (if (listp pattern)
+                                          pattern
+                                          (list pattern))
+                        append (or (%lines string) (list "")))))
+    (if fixed
+        (mapcar #'escape-pattern patterns)
+        patterns)))
+
+(defun %api-matcher (pattern &key regexp-extended ignore-case invert word
+                                  whole-line fixed line-numbers quiet)
+  "A matcher for the keywords of GREP and GREP-STRING."
+  (make-matcher (%pattern-list pattern fixed)
+                :dialect (if (and regexp-extended (not fixed)) :ere :bre)
+                :case-fold ignore-case
+                :invert invert
+                :word word
+                :whole whole-line
+                :line-numbers line-numbers
+                :quiet quiet
+                :text :binary
+                :dfa :auto))
+
+(defun %output-text (out)
+  "What OUT has kept, as a string, and empty it."
+  (declare (sb-ext:muffle-conditions sb-ext:compiler-note))
+  (prog1 (sb-ext:octets-to-string (output-buffer out)
+                                  :end (output-fill out)
+                                  :external-format '(:utf-8 :replacement #\?))
+    (setf (output-fill out) 0)))
+
+(defun grep-string (pattern string &key regexp-extended ignore-case invert
+                                        word whole-line fixed)
+  "Return the lines of STRING that match PATTERN, and a list of their numbers.
+
+PATTERN is a regexp, or a list of them of which any may match.  A true
+REGEXP-EXTENDED, IGNORE-CASE, INVERT, WORD, WHOLE-LINE or FIXED is as the
+option -E, -i, -v, -w, -x or -F of the command."
+  (declare (type string string)
+           (sb-ext:muffle-conditions sb-ext:compiler-note))
+  (let* ((matcher (%api-matcher pattern :regexp-extended regexp-extended
+                                        :ignore-case ignore-case
+                                        :invert invert :word word
+                                        :whole-line whole-line :fixed fixed
+                                        :line-numbers t))
+         (out (make-output :fd -1))
+         (octets (sb-ext:string-to-octets string :external-format :utf-8))
+         (buffer (replace (make-array (length octets)
+                                      :element-type '(unsigned-byte 8))
+                          octets)))
+    ;; a string is text, whatever is in it
+    (setf (matcher-text matcher) :text)
+    (%start-file matcher nil)
+    (%consume matcher out buffer 0 (length buffer) t)
+    (loop for line in (%lines (%output-text out))
+          for colon = (position #\: line)
+          collect (subseq line (1+ colon)) into lines
+          collect (parse-integer line :end colon) into numbers
+          finally (return (values lines numbers)))))
+
+(defun %grep-path (matcher out path name count stream)
+  "Search the file at PATH, called NAME in what is written to STREAM, or not
+named if NAME is nil.  Return the number of lines selected."
+  (declare (sb-ext:muffle-conditions sb-ext:compiler-note))
+  (with-open-file (in (sb-ext:parse-native-namestring path)
+                      :element-type '(unsigned-byte 8))
+    (multiple-value-bind (selected binary)
+        (grep-fd matcher out (sb-sys:fd-stream-fd in) name)
+      (write-string (%output-text out) stream)
+      (cond (count (format stream "~@[~a:~]~d~%" name selected))
+            ((and binary (plusp selected))
+             (format *error-output* "grep: ~a: binary file matches~%" path)))
+      selected)))
+
+(defun grep (pattern files &key regexp-extended ignore-case invert word
+                                whole-line fixed line-numbers count
+                                (stream *standard-output*))
+  "Write to STREAM the lines of FILES that match PATTERN, as the command does.
+Return true if any line was selected.
+
+FILES is a file name or a list of them; with several, each line begins with
+its file's name.  LINE-NUMBERS is as the option -n, and COUNT, which writes
+only the number of lines selected, as -c.  The rest is as for GREP-STRING.
+A file that cannot be opened is a FILE-ERROR."
+  (declare (sb-ext:muffle-conditions sb-ext:compiler-note))
+  (let ((matcher (%api-matcher pattern :regexp-extended regexp-extended
+                                       :ignore-case ignore-case
+                                       :invert invert :word word
+                                       :whole-line whole-line :fixed fixed
+                                       :line-numbers line-numbers
+                                       :quiet count))
+        (out (make-output :fd -1))
+        (paths (if (listp files) files (list files)))
+        (any nil))
+    (dolist (path paths any)
+      (when (plusp (%grep-path matcher out path
+                               (and (rest paths) path) count stream))
+        (setf any t)))))
 
 ;;; api.cl ends here

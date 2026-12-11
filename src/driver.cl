@@ -31,14 +31,6 @@
    (map '(simple-array (unsigned-byte 8) (*)) #'char-code string)
    :external-format '(:utf-8 :replacement #\?)))
 
-(defun %escape (string)
-  "A basic regexp that matches STRING and nothing else."
-  (with-output-to-string (s)
-    (loop for c across string
-          do (when (find c ".[*^$\\")
-               (write-char #\\ s))
-             (write-char c s))))
-
 (defun %joinable-p (pattern)
   "True if PATTERN means the same as one choice among several."
   (and (plusp (length pattern))
@@ -68,7 +60,7 @@
                       (mapcar #'%decode (config-patterns config))
                       (config-patterns config))))
     (%join (if (config-fixed config)
-               (mapcar #'%escape patterns)
+               (mapcar #'escape-pattern patterns)
                patterns)
            config utf8)))
 

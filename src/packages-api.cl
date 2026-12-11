@@ -21,6 +21,7 @@
   (:import-from #:cons-rg
    #:ub8-vector
    #:compile-regexp
+   #:invalid-regexp
    #:make-regexp-registers
    #:search-sap
    #:match-in-sap
@@ -98,6 +99,12 @@
    #:config-skip-directories
    #:config-devices
    #:config-files
+
+   ;; From Lisp
+   #:grep
+   #:grep-string
+   #:escape-pattern
+   #:invalid-regexp
 
    ;; Searching
    #:matcher

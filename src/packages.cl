@@ -51,6 +51,9 @@
    #:*invocation-name*
    #:print-version-info)
   (:export
+   ;; Re-exported from grep.api
+   #:grep
+   #:grep-string
    #:parse-cli-args
    #:print-help
    #:print-version
