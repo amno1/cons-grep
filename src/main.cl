@@ -14,6 +14,11 @@
 ;;; You should have received a copy of the GNU General Public License
 ;;; along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+;;; Commentary:
+
+;;; The program: the matcher that the options ask for, searching each operand,
+;;; one after another or many at once, and the exit status.
+
 ;;; Code:
 
 (in-package :grep)
