@@ -188,3 +188,18 @@ same time in the C locale, so the class was not what held it back there.
 `-rn` over 1116 files made two `fstat` calls for each file (2273 in all), as
 the file was looked at once to see if it is large and again in `grep-fd`.  With
 the job's files given one thread there is one (1159); the time stays 15 ms.
+
+## Suffix check: one-byte literal, read-back start, certain matches
+
+`-Ec`, median ms, old build then new (src.txt / rand.txt):
+
+| pattern | src.txt | rand.txt |
+|---|---|---|
+| `.{100}x` | 28 / 27 | 56 / 32 |
+| `a.{0,30}x` | 47 / 34 | 48 / 43 |
+| `([a-z]+ )+x` | 19 / 17 | 41 / 30 |
+| `\b[a-z]+ing\b` | 24 / 15 | 13 / 13 |
+
+A one-byte literal is found with a single load; reading back starts at the
+shortest match length; a backward DFA match on an exact ASCII line settles the
+line without the engine. Tests pass; 560 count runs equal the old build.
