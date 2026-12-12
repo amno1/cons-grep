@@ -309,3 +309,21 @@ automaton.  Before -> after, 63 MB, one thread / tree, ms:
 pm64 is below the limit and only shows the noise.  `make test` and 140
 comparisons against the build before pass; string-set tests: 600 sets, 0
 wrong answers (the part with long texts takes over seven minutes).
+
+## Six lanes instead of eight
+
+The loop of eight lanes kept some states and the stride on the stack (the
+disassembly reloads them inside the loop).  Six lanes, 63 MB with one thread
+/ tree, ms, eight | six:
+
+| set     | 63 MB     | tree      |
+|---------|-----------|-----------|
+| pm64    | 47 \| 48  | 14 \| 15  |
+| pn100   | 58 \| 49  | 18 \| 18  |
+| pw110   | 65 \| 64  | 20 \| 19  |
+| pw128   | 70 \| 66  | 19 \| 18  |
+| pn1000  | 99 \| 91  | 22 \| 21  |
+| pn10000 | 190 \| 179 | 34 \| 34 |
+
+Six is as good as eight or a little better everywhere.  196 comparisons with
+the build before give the same output; `make test` passes.
