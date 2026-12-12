@@ -99,3 +99,20 @@ string matching with q-grams".
 | pn10000 | 148 / 200 / 163 | 29 / 32 / 27  | 16 -> 13 |
 | pn44145 | 204 / 229 / 263 | 66 / 47 / 63  | 40 -> 24 |
 | pr10000 | 98 / 175 / 162  | 55 / 53 / 131 |          |
+
+## Tried: faster NUL check (not committed)
+
+`%check-nul` finds the first NUL with the one-vector find kernel.  A version
+that tests four vectors at a time by their smallest bytes gave the same
+output on three binary files, and no gain in time (ms, `-c zzzqqq`):
+
+| file     | threads | before | four vectors | `-a` (no check) |
+|----------|---------|--------|--------------|-----------------|
+| src.txt  | all     | 13     | 12           | 12              |
+| src.txt  | one     | 15     | 16           | 14              |
+| rand.txt | all     | 14     | 14           | 14              |
+| rand.txt | one     | 21     | 22           | 20              |
+
+With `-a`, which skips the check, the best case is 1 ms, so the NUL pass costs
+at most that much, and a combined NUL and newline pass has nothing to win.
+rg is at 7 to 10 ms on the same files, so the gap is not in this pass.
