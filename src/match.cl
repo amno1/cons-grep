@@ -405,13 +405,14 @@ in the line SAP[BEG..END), or NIL."
 already made certain that some regexp matches in it."
   (and (or found
            (matcher-set matcher)
-           (let ((suffix (matcher-suffix matcher)))
-             (and (or (not suffix)
-                      (suffix-may-match-p suffix sap start end))
-                  (case (%dfa-verdict matcher sap start end)
-                    (:yes t)
-                    (:no nil)
-                    (t (%found-by-engine-p matcher sap start end))))))
+           (let* ((suffix (matcher-suffix matcher))
+                  (verdict (and suffix (suffix-may-match-p suffix sap start end))))
+             (cond ((eq verdict :yes) t)
+                   ((and suffix (not verdict)) nil)
+                   (t (case (%dfa-verdict matcher sap start end)
+                        (:yes t)
+                        (:no nil)
+                        (t (%found-by-engine-p matcher sap start end)))))))
        (or (not (or (matcher-word matcher) (matcher-whole matcher)))
            (and (%next-match matcher sap start start end) t))))
 
