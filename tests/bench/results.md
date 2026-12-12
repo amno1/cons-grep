@@ -327,3 +327,21 @@ disassembly reloads them inside the loop).  Six lanes, 63 MB with one thread
 
 Six is as good as eight or a little better everywhere.  196 comparisons with
 the build before give the same output; `make test` passes.
+
+## `unpin-nil` on the lane loop
+
+`(declare (sb-ext:unpin-nil))` on `%dense-lanes` lets it use R12, which holds
+NIL otherwise; the compiler took it (no "Unable to unpin NIL" note).  63 MB
+with one thread, ms, six lanes | six lanes unpinned | eight lanes unpinned:
+
+| set     | 6      | 6 unpinned | 8 unpinned |
+|---------|--------|------------|------------|
+| pm64    | 65     | 62 (49)    | 53         |
+| pn100   | 52     | 50 (48)    | 48         |
+| pw128   | 66     | 64 (61)    | 65         |
+| pn1000  | 94     | 89         | 94         |
+| pn10000 | 169    | 168 (180)  | 185        |
+
+(Numbers in parentheses are from a second run of the same build, so the noise
+is about 5 ms.)  A gain of a few percent at best; eight lanes stay no better
+than six.  There was no unpin switch for the thread register in this SBCL.
