@@ -203,3 +203,19 @@ the job's files given one thread there is one (1159); the time stays 15 ms.
 A one-byte literal is found with a single load; reading back starts at the
 shortest match length; a backward DFA match on an exact ASCII line settles the
 line without the engine. Tests pass; 560 count runs equal the old build.
+
+## Fat Teddy: four bytes, bucket lists (tried)
+
+Sets regenerated from the tree (the earlier files were gone), so these are
+not the sets of the first table.  63 MB, one thread / tree, before -> after:
+
+| set   | four bytes             | + buckets to check |
+|-------|------------------------|--------------------|
+| pm64  | 55 -> 56 / 14 -> 14    |                    |
+| pn100 | 115 -> 76 / 20 -> 16   | 108 -> 84          |
+| pw128 | 109 -> 114 / 18 -> 18  | 109 -> 145         |
+
+Four bytes of each string are looked at when all have four or more and the
+vectors are 64 bytes wide (16 table registers).  Checking only the strings of
+the buckets that passed was dropped: a bucket holds more strings than those
+that begin with the byte, so short words got slower.
