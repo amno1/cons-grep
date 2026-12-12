@@ -157,3 +157,34 @@ ms, median of 9, `-Ec`:
 Left to the old path: sets that are negated in UTF-8 (a byte that is not
 UTF-8 is in none), `-i` in UTF-8 (K and S have other spellings), `-w`, `-x`,
 and `-F`.
+
+## Counting `[cs]{k}` lines, and the digit class in UTF-8
+
+Two changes.  `[[:digit:]]` is now ASCII only in UTF-8 as `[[:xdigit:]]` was,
+so `[[:digit:]]+` is a set run there too.  And with `-c`, a regexp that is
+one set repeated from 2 to 8 times or more (`[0-9]{4}`, `[a-z]{3,}`) is
+counted a chunk at a time: a place ends a run of k bytes of the set if it
+and the k-1 before it are in it, and the lines that have one are found by the
+carry that counts `[0-9]+`.  Counts equal the old build's in 208 runs (`-c`,
+`-vc`, `-ic`, `-cn`; C and UTF-8; 13 patterns, runs from 0 to 9 digits long at
+every place in a 60000 line file), and GNU grep's in the C locale.  ms, `-Ec`:
+
+| file     | pattern          | before | after | rg  |
+|----------|------------------|--------|-------|-----|
+| src.txt  | `[[:digit:]]{4}` | 32     | 14    | 21  |
+| src.txt  | `[0-9]{4}`       | 30     | 12    | 21  |
+| src.txt  | `[[:digit:]]+`   | 38     | 11    | 23  |
+| rand.txt | `[[:digit:]]{4}` | 46     | 14    | 391 |
+| rand.txt | `[0-9]{4}`       | 54     | 15    | 392 |
+| rnd      | `[[:digit:]]{4}` | 14     | 9     | 4   |
+
+Tried and dropped, from a review: starting a large file with all its blocks
+when nothing is to be learnt (no change: 12 and 12, 14 and 13 ms), halving the
+DFA window after a match instead of resetting it (`[0-9]{4}` 28 -> 25 on
+src.txt, 45 -> 51 on rand.txt), and 8 threads for one file instead of 20
+(`zzzqqq` 13 -> 11 ms, but `a.{0,30}x` 41 -> 54 ms).  `[[:digit:]]{4}` takes the
+same time in the C locale, so the class was not what held it back there.
+
+`-rn` over 1116 files made two `fstat` calls for each file (2273 in all), as
+the file was looked at once to see if it is large and again in `grep-fd`.  With
+the job's files given one thread there is one (1159); the time stays 15 ms.
