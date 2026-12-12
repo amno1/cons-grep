@@ -249,3 +249,22 @@ one thread / tree, ms, before -> after (the machine was slower this run):
 | pm64  | 71 -> 63  | 15 -> 14  |
 | pn100 | 84 -> 66  | 17 -> 18  |
 | pw128 | 124 -> 102 | 18 -> 17 |
+
+## Fat Teddy against four-lane Aho-Corasick, again, with two-byte words
+
+After the second byte check.  p2bN is N words of two bytes from the tree.
+63 MB with one thread / tree, ms, Fat Teddy | Aho-Corasick:
+
+| set   | 63 MB       | 63 MB -i    | tree      | tree -i   |
+|-------|-------------|-------------|-----------|-----------|
+| p2b24 | 68 \| 111   | 71 \| 114   | 21 \| 24  | 21 \| 25  |
+| p2b32 | 76 \| 113   | 73 \| 122   | 25 \| 27  | 24 \| 28  |
+| p2b48 | 82 \| 113   | 78 \| 107   | 24 \| 27  | 26 \| 28  |
+| p2b64 | 88 \| 109   | 87 \| 110   | 27 \| 28  | 27 \| 29  |
+| pm64  | 49 \| 69    | 70 \| 73    | 15 \| 22  | 15 \| 19  |
+| pn100 | 65 \| 61    | 78 \| 67    | 17 \| 21  | 17 \| 21  |
+| pw128 | 103 \| 79   | 140 \| 87   | 18 \| 21  | 20 \| 20  |
+
+Fat Teddy wins every two byte set, with or without -i, so a lower limit for
+short strings would be wrong.  The automaton wins only from about 100
+strings of three bytes or more, on one big file, and loses the tree by 3 ms.
