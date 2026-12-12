@@ -268,3 +268,15 @@ After the second byte check.  p2bN is N words of two bytes from the tree.
 Fat Teddy wins every two byte set, with or without -i, so a lower limit for
 short strings would be wrong.  The automaton wins only from about 100
 strings of three bytes or more, on one big file, and loses the tree by 3 ms.
+
+## Tried: faster Aho-Corasick loops, and a rule for 100 strings or more
+
+Without bounds checks in `%run-rows` and `%dense-lanes`, and one test of the
+accept and dead bits for the four lanes when every state has a row: no gain.
+63 MB with one thread, ms, Aho-Corasick before | after: pm64 71 | 78,
+pn100 59 | 68, pw128 78 | 83; tree 21 | 20, 21 | 22, 21 | 21.  The table
+reads, not the checks, are what the loop waits for.
+
+A rule that sends sets of 100 strings or more, all of three bytes or longer,
+to the automaton would gain only on pw128 (104 -> 78..83 on 63 MB), is even on
+pn100 (67 vs 59..68), and loses 3 to 6 ms on the tree for each.  Not added.
