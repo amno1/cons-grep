@@ -116,3 +116,20 @@ output on three binary files, and no gain in time (ms, `-c zzzqqq`):
 With `-a`, which skips the check, the best case is 1 ms, so the NUL pass costs
 at most that much, and a combined NUL and newline pass has nothing to win.
 rg is at 7 to 10 ms on the same files, so the gap is not in this pass.
+
+## Counting every line, or the empty ones, a chunk at a time
+
+`-c` and `-vc` with `$` (every line) or `^$` (empty lines) no longer look at
+each line: a chunk is counted with the newline counter, or with one that also
+counts the newlines that follow a newline.  Counts match GNU grep on files
+with runs of blank lines, an unterminated last line, and a 5.6 MB file that
+takes the parallel path.  ms, median of 9:
+
+| file     | pattern | `-c` before -> after | `-vc` before -> after | rg `-c` |
+|----------|---------|----------------------|-----------------------|---------|
+| src.txt  | `$`     | 17 -> 12             | 18 -> 13              | 69      |
+| src.txt  | `^$`    | 12 -> 12             | 18 -> 11              | 35      |
+| rand.txt | `$`     | 18 -> 13             | 19 -> 14              | 67      |
+| rand.txt | `^$`    | 13 -> 14             | 19 -> 13              | 32      |
+
+12 ms is about what reading the file costs: `zzzqqq` takes the same.

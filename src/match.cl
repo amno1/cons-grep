@@ -811,10 +811,41 @@ true if the first of them is to be.  Return where the next line begins."
     (incf (matcher-line matcher) count)
     (+ pos count)))
 
+(defun %count-range (matcher sap start end)
+  "Count the lines of SAP[START..END), which begins a line, all at once if
+every line or none is selected, or only the empty ones.  True if that is done."
+  (declare (type sb-sys:system-area-pointer sap)
+           (type fixnum start end))
+  (when (and (< start end)
+             (matcher-shortcut matcher)
+             (not (matcher-done matcher))
+             (%counting-only-p matcher))
+    (let ((tail (if (= (sb-sys:sap-ref-8 sap (1- end)) +newline+) 0 1))
+          (invert (matcher-invert matcher)))
+      (declare (type bit tail))
+      (if (eq (matcher-shortcut matcher) :every)
+          (when (or (not invert) (matcher-line-numbers matcher))
+            (let ((lines (+ tail (simd-count-u8-sap sap start end +newline+))))
+              (declare (type fixnum lines))
+              (unless invert
+                (incf (matcher-selected matcher) lines))
+              (incf (matcher-line matcher) lines)))
+          (multiple-value-bind (empty all)
+              (simd-count-empty-lines-sap sap start end +newline+)
+            (declare (type fixnum empty all))
+            (let ((lines (+ tail all)))
+              (declare (type fixnum lines))
+              (incf (matcher-selected matcher)
+                    (if invert (- lines empty) empty))
+              (incf (matcher-line matcher) lines)))))
+    t))
+
 (defun %scan-range (matcher out sap start end)
   "Do the work of %SCAN-LINES."
   (declare (type sb-sys:system-area-pointer sap)
            (type fixnum start end))
+  (when (%count-range matcher sap start end)
+    (return-from %scan-range))
   (let* ((regexps (matcher-regexps matcher))
          ;; With one regexp, lines without its string need no matching.
          (only (and (not (eq (matcher-shortcut matcher) :every))
