@@ -216,6 +216,8 @@ not the sets of the first table.  63 MB, one thread / tree, before -> after:
 | pw128 | 109 -> 114 / 18 -> 18  | 109 -> 145         |
 
 Four bytes of each string are looked at when all have four or more and the
-vectors are 64 bytes wide (16 table registers).  Checking only the strings of
+vectors are 64 bytes wide (16 table registers).  Sets with a shorter string
+(pm64, pw128) keep the two or three byte path, so their 55 -> 56 and 109 -> 114
+are noise.  Checking only the strings of
 the buckets that passed was dropped: a bucket holds more strings than those
 that begin with the byte, so short words got slower.
