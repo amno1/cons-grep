@@ -280,3 +280,32 @@ reads, not the checks, are what the loop waits for.
 A rule that sends sets of 100 strings or more, all of three bytes or longer,
 to the automaton would gain only on pw128 (104 -> 78..83 on 63 MB), is even on
 pn100 (67 vs 59..68), and loses 3 to 6 ms on the tree for each.  Not added.
+
+## Eight lanes in the automaton, and a rule for 100 strings or more
+
+Eight lanes read a window at once instead of four, which helps the sets of
+100 or so strings (the table stays in cache, so more reads at once is what
+pays), and does nothing for 1000 or more.  63 MB with one thread / tree, ms,
+Aho-Corasick with four lanes | with eight | Fat Teddy:
+
+| set     | 4 lanes   | 8 lanes   | Fat Teddy |
+|---------|-----------|-----------|-----------|
+| pm64    | 69 / 20   | 57 / 18   | 55 / 14   |
+| pn100   | 69 / 20   | 54 / 18   | 72 / 16   |
+| pw128   | 73 / 20   | 67 / 19   | 102 / 18  |
+| pn1000  | 96 / 25   | 96 / 22   |           |
+| pn10000 | 167 / 35  | 172 / 31  |           |
+
+Sets of 100 strings or more that are all three bytes or longer now go to the
+automaton.  Before -> after, 63 MB, one thread / tree, ms:
+
+| set   | plain          | -i             |
+|-------|----------------|----------------|
+| pm64  | 64 -> 62 / 15 -> 14 | 74 -> 65 / 15 -> 14 |
+| pn100 | 63 -> 56 / 16 -> 18 | 73 -> 60 / 16 -> 17 |
+| pw110 | 85 -> 64 / 16 -> 18 | 114 -> 79 / 19 -> 17 |
+| pw128 | 104 -> 66 / 18 -> 17 | 146 -> 84 / 21 -> 16 |
+
+pm64 is below the limit and only shows the noise.  `make test` and 140
+comparisons against the build before pass; string-set tests: 600 sets, 0
+wrong answers (the part with long texts takes over seven minutes).
