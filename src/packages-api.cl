@@ -57,6 +57,7 @@
    #:simd-replace-u8-sap
    #:simd-find-u8-sap-forward
    #:simd-count-empty-lines-sap
+   #:make-line-counter
    #:simd-find-u8-sap-backward)
   (:import-from #:consutils.common
    #:%read

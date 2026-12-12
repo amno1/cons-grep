@@ -133,3 +133,27 @@ takes the parallel path.  ms, median of 9:
 | rand.txt | `^$`    | 13 -> 14             | 19 -> 13              | 32      |
 
 12 ms is about what reading the file costs: `zzzqqq` takes the same.
+
+## Counting the lines of a set run or an end byte, a chunk at a time
+
+With `-c` or `-vc`, a regexp that is one run of bytes of a set (`[0-9]+`,
+`[a-z]+`) or a byte at the end of the line (`x$`, `[a-z]*x$`) is counted
+without looking at lines.  A carry runs from each byte of the set to the
+newline that ends its line, so the newlines it reaches are the lines that
+match.  No DFA or engine is built.  Counts equal the old build's on a
+1.4 MB file, in the C and UTF-8 locales, with `-i`, `-v` and `-n`
+(180 runs), and on both big files; in the C locale they equal GNU grep's.
+ms, median of 9, `-Ec`:
+
+| file     | pattern  | before | after | rg |
+|----------|----------|--------|-------|----|
+| src.txt  | `[0-9]+` | 27     | 13    | 26 |
+| src.txt  | `[a-z]+` | 30     | 13    | 102 |
+| src.txt  | `x$`     | 17     | 13    | 15 |
+| rand.txt | `[0-9]+` | 26     | 14    | 91 |
+| rand.txt | `[a-z]+` | 30     | 14    | 90 |
+| rand.txt | `x$`     | 35     | 13    | 49 |
+
+Left to the old path: sets that are negated in UTF-8 (a byte that is not
+UTF-8 is in none), `-i` in UTF-8 (K and S have other spellings), `-w`, `-x`,
+and `-F`.

@@ -36,6 +36,8 @@
   ;; what is known of the lines that match without searching them with a
   ;; regexp: that every line does, or the empty ones alone
   (shortcut nil :type (member nil :every :empty))
+  ;; with -c, a function that counts the lines of a chunk that match the regexp
+  (counter nil :type (or null function))
   (line-numbers nil :type boolean)
   (byte-offsets nil :type boolean)
   ;; no lines are written, only counted
@@ -158,6 +160,13 @@ WORD and WHOLE are as for MAKE-MATCHER."
         (list (format nil "~{~a~^\\|~}" patterns))
         patterns)))
 
+(declaim (inline %counting-only-p))
+(defun %counting-only-p (matcher)
+  "True if lines are only counted, however many of them are selected."
+  (and (matcher-quiet matcher)
+       (not (matcher-context matcher))
+       (= (matcher-max-count matcher) most-positive-fixnum)))
+
 (defun %fixed-strings (strings word whole spans)
   "The ones of STRINGS that need looking for.  WORD and WHOLE are as for
 MAKE-MATCHER, and SPANS is true if the matches are written."
@@ -196,10 +205,17 @@ regexps of DIALECT, or strings to be taken as they are if FIXED."
                    (member "" patterns :test #'string=))
               :every
               (%shortcut regexps word whole)))
-    (when (and regexps (null (rest regexps)) (not (matcher-shortcut matcher)))
+    (when (and regexps (null (rest regexps)) (not (matcher-shortcut matcher))
+               (not word) (not whole) (not fixed)
+               (%counting-only-p matcher))
+      (setf (matcher-counter matcher)
+            (make-line-counter (first regexps) +newline+)))
+    (when (and regexps (null (rest regexps)) (not (matcher-shortcut matcher))
+               (not (matcher-counter matcher)))
       (setf (matcher-set matcher) (make-regexp-string-set (first regexps))))
     (multiple-value-bind (machine scan try)
         (%dfa-use (and (not (matcher-shortcut matcher))
+                       (not (matcher-counter matcher))
                        (not (matcher-set matcher))
                        regexps)
                   dfa)
@@ -779,13 +795,6 @@ has been given fewer bytes, and time it."
         (return))
       (setf start stop))))
 
-(declaim (inline %counting-only-p))
-(defun %counting-only-p (matcher)
-  "True if lines are only counted, however many of them are selected."
-  (and (matcher-quiet matcher)
-       (not (matcher-context matcher))
-       (= (matcher-max-count matcher) most-positive-fixnum)))
-
 (defun %empty-run (sap pos end)
   "How many newlines follow one another in SAP from POS, before END."
   (declare (type sb-sys:system-area-pointer sap)
@@ -813,31 +822,41 @@ true if the first of them is to be.  Return where the next line begins."
 
 (defun %count-range (matcher sap start end)
   "Count the lines of SAP[START..END), which begins a line, all at once if
-every line or none is selected, or only the empty ones.  True if that is done."
+every line or none is selected, or only the empty ones, or the matcher has a
+counter.  True if that is done."
   (declare (type sb-sys:system-area-pointer sap)
            (type fixnum start end))
   (when (and (< start end)
-             (matcher-shortcut matcher)
+             (or (matcher-shortcut matcher) (matcher-counter matcher))
              (not (matcher-done matcher))
              (%counting-only-p matcher))
     (let ((tail (if (= (sb-sys:sap-ref-8 sap (1- end)) +newline+) 0 1))
           (invert (matcher-invert matcher)))
       (declare (type bit tail))
-      (if (eq (matcher-shortcut matcher) :every)
-          (when (or (not invert) (matcher-line-numbers matcher))
-            (let ((lines (+ tail (simd-count-u8-sap sap start end +newline+))))
-              (declare (type fixnum lines))
-              (unless invert
-                (incf (matcher-selected matcher) lines))
-              (incf (matcher-line matcher) lines)))
-          (multiple-value-bind (empty all)
-              (simd-count-empty-lines-sap sap start end +newline+)
-            (declare (type fixnum empty all))
-            (let ((lines (+ tail all)))
-              (declare (type fixnum lines))
-              (incf (matcher-selected matcher)
-                    (if invert (- lines empty) empty))
-              (incf (matcher-line matcher) lines)))))
+      (cond
+        ((matcher-counter matcher)
+         (multiple-value-bind (matched all)
+             (funcall (the function (matcher-counter matcher)) sap start end)
+           (declare (type fixnum matched all))
+           (incf (matcher-selected matcher)
+                 (if invert (- all matched) matched))
+           (incf (matcher-line matcher) all)))
+        ((eq (matcher-shortcut matcher) :every)
+         (when (or (not invert) (matcher-line-numbers matcher))
+           (let ((lines (+ tail (simd-count-u8-sap sap start end +newline+))))
+             (declare (type fixnum lines))
+             (unless invert
+               (incf (matcher-selected matcher) lines))
+             (incf (matcher-line matcher) lines))))
+        (t
+         (multiple-value-bind (empty all)
+             (simd-count-empty-lines-sap sap start end +newline+)
+           (declare (type fixnum empty all))
+           (let ((lines (+ tail all)))
+             (declare (type fixnum lines))
+             (incf (matcher-selected matcher)
+                   (if invert (- lines empty) empty))
+             (incf (matcher-line matcher) lines))))))
     t))
 
 (defun %scan-range (matcher out sap start end)
