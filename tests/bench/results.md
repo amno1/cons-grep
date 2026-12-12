@@ -221,3 +221,18 @@ vectors are 64 bytes wide (16 table registers).  Sets with a shorter string
 are noise.  Checking only the strings of
 the buckets that passed was dropped: a bucket holds more strings than those
 that begin with the byte, so short words got slower.
+
+## Fat Teddy against four-lane Aho-Corasick (limit set to 0)
+
+63 MB with one thread / tree, ms, same regenerated sets:
+
+| set   | Fat Teddy | Aho-Corasick |
+|-------|-----------|--------------|
+| pm64  | 52 / 14   | 73 / 20      |
+| pn100 | 76 / 17   | 62 / 20      |
+| pw128 | 115 / 19  | 75 / 21      |
+
+The automaton wins on one large file for 100 and more strings, Fat Teddy on
+the tree (small files, where building the automaton shows).  The limit of 128
+stays.  The shortest word of pw128 is three bytes, so it is not on the two
+byte path.
