@@ -232,7 +232,7 @@ nothing, and cost memory and time in the kernel.")
     (handler-case
         (multiple-value-bind (count binary)
             (grep-fd matcher out fd (and (%namesp config) name)
-                     (if stdin 1 (config-threads config)))
+                     (if (or stdin *job*) 1 (config-threads config)))
           (%report config matcher out name count binary)
           count)
       (simple-error (e)
