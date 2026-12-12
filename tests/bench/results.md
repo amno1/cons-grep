@@ -236,3 +236,16 @@ The automaton wins on one large file for 100 and more strings, Fat Teddy on
 the tree (small files, where building the automaton shows).  The limit of 128
 stays.  The shortest word of pw128 is three bytes, so it is not on the two
 byte path.
+
+## Fat Teddy: second byte checked once per candidate
+
+`%fat-match-p` reads the second byte of the place once and skips the strings
+of the first byte that differ in it, before comparing the rest.  63 MB with
+one thread / tree, ms, before -> after (the machine was slower this run):
+
+| set   | 63 MB     | tree      |
+|-------|-----------|-----------|
+| pt32  | 19 -> 18  | 15 -> 14  |
+| pm64  | 71 -> 63  | 15 -> 14  |
+| pn100 | 84 -> 66  | 17 -> 18  |
+| pw128 | 124 -> 102 | 18 -> 17 |
