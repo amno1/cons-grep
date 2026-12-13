@@ -161,9 +161,20 @@
 (defun output-decimal (out n)
   "Add the digits of the positive number N to OUT."
   (declare (type (and fixnum unsigned-byte) n))
-  (when (>= n 10)
-    (output-decimal out (floor n 10)))
-  (output-byte out (+ (char-code #\0) (mod n 10))))
+  (let ((digits (loop for rest fixnum = (floor n 10) then (floor rest 10)
+                      count t
+                      until (zerop rest))))
+    (declare (type (integer 1 20) digits))
+    (when (> digits (- (length (output-buffer out)) (output-fill out)))
+      (%make-room out digits))
+    (let ((buffer (output-buffer out))
+          (at (+ (output-fill out) digits)))
+      (declare (type fixnum at))
+      (setf (output-fill out) at)
+      (loop for rest fixnum = n then (floor rest 10)
+            do (decf at)
+               (setf (aref buffer at) (+ (char-code #\0) (mod rest 10)))
+            until (< rest 10)))))
 
 (defun output-number (out n width)
   "Add the digits of N to OUT, after the spaces that make them WIDTH bytes."
