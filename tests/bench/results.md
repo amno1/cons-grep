@@ -484,3 +484,18 @@ three runs each: tree `-rn` `$` 32-38 -> 32-37, `[0-9]+` 21-25 -> 20-26, `x`
 the lines cost, so a copy of the loop with the flags hoisted (`%scan-plain`)
 and a local `fill` is not worth its length.  Not tried: a newline mask for
 64 bytes at a time, and a counter that is stepped in place.
+
+## `safety 0` in `%run-dfa` and `%match-ending-p` (tried, dropped)
+
+A disassembly of every function of the three packages found bounds checks in
+15, of which `%run-dfa` (1), `%match-ending-p` (2) and `%side-by-side` (4)
+run for each byte; the others are in the parser, the emitters and the JIT, or
+are checks of the arguments of a call.  `(safety 0)` in the first two, one
+thread, ms, before -> after: `.{100}x` 36 -> 36 (src), 93 -> 94 (rand);
+`a.{0,30}x` 82 -> 80, 164 -> 164; `([a-z]+ )+x` 30 -> 36, 128 -> 129;
+`\b[a-z]+ing\b` 38 -> 36, 18 -> 17; `^[ ]*[(]` 111 -> 111, 17 -> 16.  With
+`GREP_DFA=scan` every case is within 4 ms but `^[ ]*[(]` on `rand.txt`
+(92 -> 88).  A first run of `%run-dfa` alone had shown 10 ms for
+`^[ ]*[(]` in `scan` mode and a second run did not repeat it.  The step of
+the DFA waits for the load before it, so a check that is predicted costs
+nothing.  The checks are kept.
