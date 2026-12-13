@@ -473,3 +473,14 @@ Wall clock for the passes over the tree `-rn '$'`, ms: 41 at the start, 38
 with the inline copy, 34 with the digits, 32 with the name as bytes and the
 one-pass line.  `rg -n` takes 27, so about 5 ms (8 ns a line) is left, and it
 is in the per-line steps of searching, not in writing.
+
+## Skipping `%select` and `%write-line` for plain lines (tried, dropped)
+
+`%scan-range` called `output-plain-line` itself for a selected line when
+nothing but the name and the number is written (no `-o`, `-v` context, `-m`,
+binary or color), keeping the flag test out of the loop.  ms, before -> after,
+three runs each: tree `-rn` `$` 32-38 -> 32-37, `[0-9]+` 21-25 -> 20-26, `x`
+18-21 -> 18-21; `src.txt -Hn '$'` 68-77 -> 65-72.  The calls were not what
+the lines cost, so a copy of the loop with the flags hoisted (`%scan-plain`)
+and a local `fill` is not worth its length.  Not tried: a newline mask for
+64 bytes at a time, and a counter that is stepped in place.
