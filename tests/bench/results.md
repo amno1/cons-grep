@@ -421,3 +421,15 @@ costs about 30 ns.  Not tried: `filename:` pre-encoded once per file, and the
 lock per buffer (not looked at).  Output equals the previous build for 20
 combinations of `-rn -rnb -rnH -rnc -rnow` and four patterns; `make test-grep`
 25, 3022, 3022 passed.
+
+## The output lock and the file name
+
+There is no output lock: each job and each block of a large file has its own
+buffer (128 KiB), written whole when it is full, so a lock for each line does
+not exist to be removed.  `$` on `src.txt` takes 43-50 ms plain, 47-58 with
+`-n` and 71-83 with `-Hn`; most of what `-H` adds is the 43 bytes of name on
+each of 1.4 million lines (60 MB more to write), not the copying of them.
+The name is now made into bytes once for each file and copied with the inline
+copy.  Tree `-rn`, ms, before -> after: `$` 34 -> 32, `[0-9]+` 23 -> 22;
+`src.txt -Hn` is unchanged (71-83).  Output equals the build before for 8
+option sets (`-rn -rnH -rc -rl -rL -rnZ -rnb`, colored) and three patterns.
