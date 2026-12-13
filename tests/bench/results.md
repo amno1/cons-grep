@@ -385,3 +385,21 @@ stack (42 lines with `RBP-` before, 45 after).  Times (ms,
 
 Everything but a few cells is within the 5 ms noise: the loop waits on the
 chain of table loads, not on the spills.  Dropped.
+
+## One-byte bracket sets are literals
+
+`[(]` was a set, so `^[ ]*[(]` found no string that every match has and
+`rand.txt`, which has no `(`, was run through the matcher line by line.  The
+parser now makes a non-negated set of one byte a plain character.  ms, 101 MB
+`rand.txt`, 8 threads, before -> after: `[(]` 28 -> 12, `^[ ]*[(]` 29 -> 14,
+`[ ]*[(]x` 29 -> 14; `rnd` 10-13 -> 7.  `src.txt`, where `(` is on 66% of the
+lines, `^[ ]*[(]` 25 -> 28 (the check finds a `(` early in every window).
+Output equals GNU grep for twelve patterns with one-byte sets and four options
+over `src/code`; `make test-grep` 25, 3022, 3022 passed.
+
+Output cost on the tree (`-r`, ms): `$` -rc 14, -rn 38 (593019 lines); `[0-9]+`
+16 -> 29 (172487 lines); `x` 16 -> 20 (170043 lines), so writing a line costs
+about 40-75 ns; rg -n takes 27, 14 and 12.  `(foo|bar|baz|qux)` on `rnd`
+(a text of `a b x` and spaces) takes 24-33 ms on one thread against 7 for
+`bar`: the file is all `ba` and `x`, which are the first bytes and the
+last byte of the literals, so Teddy keeps finding candidates.
