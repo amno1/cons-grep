@@ -403,3 +403,21 @@ about 40-75 ns; rg -n takes 27, 14 and 12.  `(foo|bar|baz|qux)` on `rnd`
 (a text of `a b x` and spaces) takes 24-33 ms on one thread against 7 for
 `bar`: the file is all `ba` and `x`, which are the first bytes and the
 last byte of the literals, so Teddy keeps finding candidates.
+
+## Writing lines: inline copy and digits (`-rn` over the SBCL `src` tree)
+
+Lines of up to 64 bytes are copied into the buffer inline instead of by a
+`memcpy` call, and the line number is filled in from the back instead of by
+recursion.  ms, before | after copy | after copy and digits:
+
+| pattern  | lines  | before | copy | copy and digits |
+|----------|--------|--------|------|-----------------|
+| `$`      | 593019 | 41     | 38   | 34              |
+| `[0-9]+` | 172487 | 25     | 24   | 22              |
+| `x`      | 170043 | 21     | 21   | 20              |
+
+Noise is 2-3 ms, so only `$` moves.  `-rc` takes 14, so writing a line still
+costs about 30 ns.  Not tried: `filename:` pre-encoded once per file, and the
+lock per buffer (not looked at).  Output equals the previous build for 20
+combinations of `-rn -rnb -rnH -rnc -rnow` and four patterns; `make test-grep`
+25, 3022, 3022 passed.
