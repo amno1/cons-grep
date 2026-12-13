@@ -541,13 +541,27 @@ colors LINE and MATCH.  Return where that is."
       (setf done limit))
     (output-bytes out sap done end)))
 
+(declaim (inline %plain-line-p))
+(defun %plain-line-p (matcher)
+  "True if the fields before a line are only its name and number, and the
+line is written as it is."
+  (and (not (matcher-colors matcher))
+       (not (matcher-byte-offsets matcher))
+       (not (matcher-initial-tab matcher))
+       (not (matcher-null-names matcher))
+       (zerop (matcher-width matcher))))
+
 (defun %write-line (matcher out sap start end number separator)
   "Write the line SAP[START..END), numbered NUMBER, or its matches with -o.
 SEPARATOR is a colon for a selected line."
   (declare (type fixnum start end number)
            (type (unsigned-byte 8) separator))
   (let ((selected (= separator (char-code #\:))))
-    (cond ((not (matcher-only matcher))
+    (cond ((and (not (matcher-only matcher)) (%plain-line-p matcher))
+           (output-plain-line out (matcher-name-bytes matcher) separator
+                              (and (matcher-line-numbers matcher) number)
+                              sap start end))
+          ((not (matcher-only matcher))
            (%write-head matcher out start number separator (< start end))
            (if (matcher-colors matcher)
                (%write-colored matcher out sap start end selected)

@@ -261,4 +261,65 @@
       (%put-decimal buffer end n)
       (setf (output-fill out) end))))
 
+(defun output-plain-line (out name separator number sap start end)
+  "Add the line SAP[START..END) to OUT, with a newline after it.  NAME, a
+vector of bytes, or nil, and NUMBER, or nil, come before it, each followed by
+the byte SEPARATOR."
+  (declare (type output out)
+           (type (or null ub8-vector) name)
+           (type (unsigned-byte 8) separator)
+           (type (or null (and fixnum unsigned-byte)) number)
+           (type sb-sys:system-area-pointer sap)
+           (type fixnum start end)
+           ;; a SAP is boxed to write what the buffer cannot hold
+           (sb-ext:muffle-conditions sb-ext:compiler-note))
+  (let* ((size (the fixnum (- end start)))
+         (name-size (if name (length (the ub8-vector name)) 0))
+         (digits (if number (%decimal-length number) 0))
+         (total (the fixnum (+ size 1
+                               (if name (1+ name-size) 0)
+                               (if number (1+ digits) 0)))))
+    (declare (type fixnum size name-size total)
+             (type (integer 0 20) digits))
+    (when (> total (- (length (output-buffer out)) (output-fill out)))
+      (%make-room out total))
+    (cond
+      ((> total (length (output-buffer out)))
+       (when name
+         (output-vector out name)
+         (output-byte out separator))
+       (when number
+         (output-decimal out number)
+         (output-byte out separator))
+       (output-bytes out sap start end)
+       (output-byte out 10))
+      (t
+       (let ((buffer (output-buffer out))
+             (at (output-fill out)))
+         (declare (type fixnum at))
+         (sb-sys:with-pinned-objects (buffer name)
+           (let ((to (sb-sys:vector-sap buffer))
+                 (from (sb-sys:sap+ sap start)))
+             (when name
+               (if (<= name-size 256)
+                   (%copy-small (sb-sys:sap+ to at)
+                                (sb-sys:vector-sap (the ub8-vector name))
+                                name-size)
+                   (replace buffer (the ub8-vector name)
+                            :start1 at :end1 (+ at name-size)))
+               (incf at name-size)
+               (setf (aref buffer at) separator)
+               (incf at))
+             (when number
+               (incf at digits)
+               (%put-decimal buffer at number)
+               (setf (aref buffer at) separator)
+               (incf at))
+             (if (<= size 256)
+                 (%copy-small (sb-sys:sap+ to at) from size)
+                 (%copy-large (sb-sys:sap+ to at) from size))
+             (incf at size)
+             (setf (aref buffer at) 10)
+             (setf (output-fill out) (the fixnum (1+ at))))))))))
+
 ;;; output.cl ends here
