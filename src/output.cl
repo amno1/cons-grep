@@ -72,23 +72,35 @@
                           buffer :end2 (output-fill out)))))))
 
 (declaim (inline %copy-small))
-(defun %copy-small (buffer at sap n)
-  "Copy the N bytes at SAP to BUFFER from AT, where N is at most 64."
-  (declare (type ub8-vector buffer)
-           (type sb-sys:system-area-pointer sap)
-           (type fixnum at)
-           (type (integer 0 64) n)
+(defun %copy-small (to from n)
+  "Copy N bytes from FROM to TO, where N is at most 256."
+  (declare (type sb-sys:system-area-pointer to from)
+           (type (integer 0 256) n)
            (optimize (safety 0)))
-  (sb-sys:with-pinned-objects (buffer)
-    (let ((to (sb-sys:sap+ (sb-sys:vector-sap buffer) at))
-          (i 0))
-      (declare (type (integer 0 64) i))
-      (loop while (<= (+ i 8) n)
-            do (setf (sb-sys:sap-ref-64 to i) (sb-sys:sap-ref-64 sap i))
-               (incf i 8))
-      (loop while (< i n)
-            do (setf (sb-sys:sap-ref-8 to i) (sb-sys:sap-ref-8 sap i))
-               (incf i)))))
+  (let ((i 0))
+    (declare (type (integer 0 256) i))
+    (loop while (<= (+ i 8) n)
+          do (setf (sb-sys:sap-ref-64 to i) (sb-sys:sap-ref-64 from i))
+             (incf i 8))
+    (when (<= (+ i 4) n)
+      (setf (sb-sys:sap-ref-32 to i) (sb-sys:sap-ref-32 from i))
+      (incf i 4))
+    (loop while (< i n)
+          do (setf (sb-sys:sap-ref-8 to i) (sb-sys:sap-ref-8 from i))
+             (incf i))))
+
+(declaim (inline %copy-large))
+(defun %copy-large (to from n)
+  "Copy N bytes from FROM to TO."
+  (declare (type sb-sys:system-area-pointer to from)
+           (type fixnum n))
+  (sb-alien:alien-funcall
+   (sb-alien:extern-alien "memcpy"
+                          (function sb-alien:void
+                                    sb-sys:system-area-pointer
+                                    sb-sys:system-area-pointer
+                                    sb-alien:unsigned-long))
+   to from n))
 
 (defun output-bytes (out sap start end)
   "Add SAP[START..END) to OUT."
@@ -101,20 +113,15 @@
       (%make-room out n))
     (if (> n (length (output-buffer out)))
         (%write-all (output-fd out) (sb-sys:sap+ sap start) n)
-        (let ((buffer (output-buffer out)))
-          (if (<= n 64)
-              (%copy-small buffer (output-fill out) (sb-sys:sap+ sap start) n)
-              (sb-sys:with-pinned-objects (buffer)
-                (sb-alien:alien-funcall
-                 (sb-alien:extern-alien "memcpy"
-                                        (function sb-alien:void
-                                                  sb-sys:system-area-pointer
-                                                  sb-sys:system-area-pointer
-                                                  sb-alien:unsigned-long))
-                 (sb-sys:sap+ (sb-sys:vector-sap buffer) (output-fill out))
-                 (sb-sys:sap+ sap start)
-                 n)))
-          (incf (output-fill out) n)))))
+        (let ((buffer (output-buffer out))
+              (fill (output-fill out)))
+          (sb-sys:with-pinned-objects (buffer)
+            (let ((to (sb-sys:sap+ (sb-sys:vector-sap buffer) fill))
+                  (from (sb-sys:sap+ sap start)))
+              (if (<= n 256)
+                  (%copy-small to from n)
+                  (%copy-large to from n))))
+          (setf (output-fill out) (the fixnum (+ fill n)))))))
 
 (defun string-bytes (string)
   "The codes of the characters of STRING, as bytes."
@@ -125,13 +132,27 @@
     (dotimes (i (length chars) bytes)
       (setf (aref bytes i) (logand (char-code (char chars i)) 255)))))
 
+
 (defun output-vector (out vector)
   "Add the bytes of VECTOR to OUT."
   (declare (type ub8-vector vector)
-           ;; a SAP is boxed for the call
+           ;; a SAP is boxed to write what the buffer cannot hold
            (sb-ext:muffle-conditions sb-ext:compiler-note))
-  (sb-sys:with-pinned-objects (vector)
-    (output-bytes out (sb-sys:vector-sap vector) 0 (length vector))))
+  (let ((n (length vector)))
+    (when (> n (- (length (output-buffer out)) (output-fill out)))
+      (%make-room out n))
+    (if (> n (length (output-buffer out)))
+        (sb-sys:with-pinned-objects (vector)
+          (%write-all (output-fd out) (sb-sys:vector-sap vector) n))
+        (let ((buffer (output-buffer out))
+              (fill (output-fill out)))
+          (if (<= n 256)
+              (sb-sys:with-pinned-objects (buffer vector)
+                (%copy-small (sb-sys:sap+ (sb-sys:vector-sap buffer) fill)
+                             (sb-sys:vector-sap vector)
+                             n))
+              (replace buffer vector :start1 fill :end1 (+ fill n)))
+          (setf (output-fill out) (the fixnum (+ fill n)))))))
 
 (declaim (inline output-byte))
 (defun output-byte (out byte)
@@ -175,32 +196,69 @@
       (simple-base-string
        (%put-chars out chars simple-base-string)))))
 
+(declaim (inline %decimal-length))
+(defun %decimal-length (n)
+  "The number of decimal digits in N."
+  (declare (type (and fixnum unsigned-byte) n))
+  (cond ((< n 10) 1)
+        ((< n 100) 2)
+        ((< n 1000) 3)
+        ((< n 10000) 4)
+        ((< n 100000) 5)
+        ((< n 1000000) 6)
+        (t (loop for rest fixnum = (floor n 1000000) then (floor rest 10)
+                 for count of-type (integer 7 20) from 7
+                 until (< rest 10)
+                 finally (return count)))))
+
+(declaim (inline %put-decimal))
+(defun %put-decimal (buffer end n)
+  "Write the digits of N into BUFFER, so that the last is before END."
+  (declare (type ub8-vector buffer)
+           (type fixnum end)
+           (type (and fixnum unsigned-byte) n)
+           (optimize (safety 0)))
+  (let ((at end)
+        (rest n))
+    (declare (type fixnum at)
+             (type (and fixnum unsigned-byte) rest))
+    (loop (multiple-value-bind (q r) (truncate rest 10)
+            (decf at)
+            (setf (aref buffer at) (+ (char-code #\0) r))
+            (when (zerop q)
+              (return))
+            (setf rest q)))))
+
 (defun output-decimal (out n)
   "Add the digits of the positive number N to OUT."
   (declare (type (and fixnum unsigned-byte) n))
-  (let ((digits (loop for rest fixnum = (floor n 10) then (floor rest 10)
-                      count t
-                      until (zerop rest))))
+  (let ((digits (%decimal-length n)))
     (declare (type (integer 1 20) digits))
     (when (> digits (- (length (output-buffer out)) (output-fill out)))
       (%make-room out digits))
-    (let ((buffer (output-buffer out))
-          (at (+ (output-fill out) digits)))
+    (let* ((buffer (output-buffer out))
+           (at (the fixnum (+ (output-fill out) digits))))
       (declare (type fixnum at))
-      (setf (output-fill out) at)
-      (loop for rest fixnum = n then (floor rest 10)
-            do (decf at)
-               (setf (aref buffer at) (+ (char-code #\0) (mod rest 10)))
-            until (< rest 10)))))
+      (%put-decimal buffer at n)
+      (setf (output-fill out) at))))
 
 (defun output-number (out n width)
   "Add the digits of N to OUT, after the spaces that make them WIDTH bytes."
   (declare (type (and fixnum unsigned-byte) n width))
-  (loop repeat (- width (loop for rest fixnum = (floor n 10)
-                                then (floor rest 10)
-                              count t
-                              until (zerop rest)))
-        do (output-byte out 32))
-  (output-decimal out n))
+  (let* ((digits (%decimal-length n))
+         (pad (if (> width digits) (- width digits) 0))
+         (total (the fixnum (+ pad digits))))
+    (declare (type (integer 1 20) digits)
+             (type fixnum pad total))
+    (when (> total (- (length (output-buffer out)) (output-fill out)))
+      (%make-room out total))
+    (let* ((buffer (output-buffer out))
+           (fill (output-fill out))
+           (end (the fixnum (+ fill total))))
+      (declare (type fixnum fill end))
+      (dotimes (i pad)
+        (setf (aref buffer (the fixnum (+ fill i))) 32))
+      (%put-decimal buffer end n)
+      (setf (output-fill out) end))))
 
 ;;; output.cl ends here
