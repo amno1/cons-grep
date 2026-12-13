@@ -433,3 +433,15 @@ The name is now made into bytes once for each file and copied with the inline
 copy.  Tree `-rn`, ms, before -> after: `$` 34 -> 32, `[0-9]+` 23 -> 22;
 `src.txt -Hn` is unchanged (71-83).  Output equals the build before for 8
 option sets (`-rn -rnH -rc -rl -rL -rnZ -rnb`, colored) and three patterns.
+
+## Copies up to 256 bytes inline, one pass for line numbers
+
+`%copy-small` takes lines up to 256 bytes (it was 64), `output-vector` no
+longer goes through `output-bytes`, and a line number is counted by
+comparisons and written in one loop (`output-number` counted the digits twice
+and `output-decimal` once more).  ms, before -> after, three runs each: tree
+`-rn` `$` 34-36 -> 33-36, `[0-9]+` 23-25 -> 22-24, `x` 19-21 -> 19-23 (no
+change); `src.txt -Hn '$'` 76-83 -> 69-77.  Making `output-bytes` inline so
+that no SAP is boxed for each line changed nothing (tree `$` 34 -> 33).
+Output equals the build before for 36 combinations of options and patterns and
+5 on the large file; `make test-grep` 25, 3022, 3022 passed.
