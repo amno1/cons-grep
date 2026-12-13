@@ -24,6 +24,8 @@
 
 (in-package :grep.api)
 
+(declaim (optimize (speed 3) (safety 1)))
+
 ;;; Reading
 
 (defun %read-into (fd buffer fill)
@@ -31,9 +33,10 @@
   (declare (type ub8-vector buffer)
            (type fixnum fd fill))
   (loop
-    (let ((n (sb-sys:with-pinned-objects (buffer)
-               (%read fd (sb-sys:sap+ (sb-sys:vector-sap buffer) fill)
-                      (- (length buffer) fill)))))
+    (let ((n (the fixnum
+                  (sb-sys:with-pinned-objects (buffer)
+                    (%read fd (sb-sys:sap+ (sb-sys:vector-sap buffer) fill)
+                           (- (length buffer) fill))))))
       (cond ((>= n 0) (return n))
             ((/= (errno) sb-posix:eintr)
              (error "~a" (strerror (errno))))))))
@@ -60,7 +63,9 @@ In a binary file a NUL ends a line too, as in GNU grep."
 The lines kept for context, and what is left of a line, are moved to the front.
 Return where the next lines will start, and how much of BUFFER is in use."
   (declare (type ub8-vector buffer)
-           (type fixnum start fill))
+           (type fixnum start fill)
+           ;; a SAP is boxed to be passed on, once for each buffer
+           (sb-ext:muffle-conditions sb-ext:compiler-note))
   (sb-sys:with-pinned-objects (buffer)
     (let* ((sap (sb-sys:vector-sap buffer))
            (last (if eofp
@@ -75,7 +80,7 @@ Return where the next lines will start, and how much of BUFFER is in use."
         (declare (type fixnum keep))
         (replace buffer buffer :start2 keep :end2 fill)
         (incf (matcher-base matcher) keep)
-        (values (- end keep) (- fill keep))))))
+        (values (the fixnum (- end keep)) (the fixnum (- fill keep)))))))
 
 (defun %take-in (matcher buffer fill n)
   "Look for NUL bytes in the N bytes just read into BUFFER at FILL.
@@ -83,7 +88,9 @@ Return where the next lines will start, and how much of BUFFER is in use."
 Done before lines are looked for, so that a binary file with no newlines is
 not collected into one line."
   (declare (type ub8-vector buffer)
-           (type fixnum fill n))
+           (type fixnum fill n)
+           ;; a SAP is boxed to be passed on, once for each read
+           (sb-ext:muffle-conditions sb-ext:compiler-note))
   (sb-sys:with-pinned-objects (buffer)
     (%check-nul matcher (sb-sys:vector-sap buffer) fill (+ fill n))))
 
@@ -141,20 +148,20 @@ not collected into one line."
 (defun %number-width (matcher fd)
   "How wide -T makes the numbers of the file FD: as many digits as its size
 has, or as the largest number has if it has no size."
-  (let ((most (with-fd-status (status fd)
+  (let ((size (with-fd-status (status fd)
                 (and (mode-type-p (st-mode status) +s-ifreg+)
-                     (st-size status)))))
-    (cond ((not most) (setf most most-positive-fixnum)
-                      (length (princ-to-string (1- (expt 2 63)))))
-          (t (when (matcher-line-numbers matcher)
-               (incf most))
-             (length (princ-to-string most))))))
+                     (the (unsigned-byte 60) (st-size status))))))
+    (declare (type (or null (unsigned-byte 60)) size))
+    (length (princ-to-string (cond ((not size) (1- (expt 2 63)))
+                                   ((matcher-line-numbers matcher) (1+ size))
+                                   (t size))))))
 
 (defun grep-fd (matcher out fd &optional name (threads 1))
   "Select the lines read from FD, writing them to OUT with NAME before each.
 
 THREADS is how many may search a large regular file.  Return the number of
 lines selected, and true if the data held a NUL byte."
+  (declare (type fixnum threads))
   (%start-file matcher name)
   (when (matcher-initial-tab matcher)
     (setf (matcher-width matcher) (%number-width matcher fd)))
@@ -169,10 +176,14 @@ lines selected, and true if the data held a NUL byte."
 
 (defun %lines (string)
   "The lines of STRING.  A newline at its end does not begin another."
-  (loop with end = (length string)
-        for start = 0 then (1+ newline)
+  ;; Public Lisp API: the string is of any kind.
+  (declare (type string string)
+           (sb-ext:muffle-conditions sb-ext:compiler-note))
+  (loop with end of-type fixnum = (length string)
+        for start of-type fixnum = 0 then (1+ newline)
         while (< start end)
-        for newline = (or (position #\Newline string :start start) end)
+        for newline of-type fixnum
+          = (or (position #\Newline string :start start) end)
         collect (subseq string start newline)))
 
 (defun %pattern-list (pattern)
