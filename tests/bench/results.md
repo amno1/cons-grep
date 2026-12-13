@@ -345,3 +345,22 @@ with one thread, ms, six lanes | six lanes unpinned | eight lanes unpinned:
 (Numbers in parentheses are from a second run of the same build, so the noise
 is about 5 ms.)  A gain of a few percent at best; eight lanes stay no better
 than six.  There was no unpin switch for the thread register in this SBCL.
+
+## `unpin-thread` as well (build `sbcl-512-unpin`)
+
+The fork has `(declare (sb-ext:unpin-thread))` too, on the branch
+`sbcl-512-unpin`; it frees R13.  Both declarations are now read only when the
+symbols exist, so plain `sbcl` still compiles the file.  With both, all six lane
+states are in registers (R10 to R15) and the loop has no stack stores.  63 MB
+with one thread, ms, same compiler, NIL only | NIL and thread:
+
+| set     | NIL | NIL + thread |
+|---------|-----|--------------|
+| pm64    | 51  | 53           |
+| pn100   | 55  | 48           |
+| pw128   | 67  | 60           |
+| pn1000  | 94  | 93           |
+| pn10000 | 172 | 166          |
+
+About 6 ms on the sets that use the lanes most, within the noise on the rest.
+Eight lanes were not tried again with the thread register free.
