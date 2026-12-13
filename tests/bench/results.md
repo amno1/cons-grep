@@ -364,3 +364,24 @@ with one thread, ms, same compiler, NIL only | NIL and thread:
 
 About 6 ms on the sets that use the lanes most, within the noise on the rest.
 Eight lanes were not tried again with the thread register free.
+
+## `%side-by-side` in place with `safety 0`, and unpinned (tried, dropped)
+
+The four-piece DFA loop spilled: the four states and one position lived on
+the stack and each step had bounds and overflow checks.  Stepping in place with
+`(safety 0)`, `(unsigned-byte 48)` positions, `(unsigned-byte 32)` states and
+`unpin-nil` / `unpin-thread` (build `sbcl-512-unpin`) moved the positions
+into registers, but the states stay tagged and four still go through the
+stack (42 lines with `RBP-` before, 45 after).  Times (ms,
+`-Ec`, 63 MB, before | after, `GREP_DFA=scan` and the default):
+
+| pattern        | file | scan 1 thread | scan 8 | auto 1 | auto 8 |
+|----------------|------|---------------|--------|--------|--------|
+| `[a-z]{20}x`   | src  | 64 \| 58      | 25 \| 20 | 31 \| 33 | 13 \| 14 |
+| `a.{0,30}x`    | src  | 126 \| 127    | 47 \| 45 | 77 \| 77 | 33 \| 35 |
+| `^[ ]*[(]`     | src  | 135 \| 137    | 47 \| 48 | 77 \| 81 | 30 \| 30 |
+| `.{100}x`      | rand | 172 \| 170    | 59 \| 60 | 90 \| 89 | 37 \| 43 |
+| `([a-z]+ )+x`  | rand | 194 \| 197    | 61 \| 63 | 129 \| 122 | 44 \| 42 |
+
+Everything but a few cells is within the 5 ms noise: the loop waits on the
+chain of table loads, not on the spills.  Dropped.
