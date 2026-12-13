@@ -71,6 +71,25 @@
                                       :element-type '(unsigned-byte 8))
                           buffer :end2 (output-fill out)))))))
 
+(declaim (inline %copy-small))
+(defun %copy-small (buffer at sap n)
+  "Copy the N bytes at SAP to BUFFER from AT, where N is at most 64."
+  (declare (type ub8-vector buffer)
+           (type sb-sys:system-area-pointer sap)
+           (type fixnum at)
+           (type (integer 0 64) n)
+           (optimize (safety 0)))
+  (sb-sys:with-pinned-objects (buffer)
+    (let ((to (sb-sys:sap+ (sb-sys:vector-sap buffer) at))
+          (i 0))
+      (declare (type (integer 0 64) i))
+      (loop while (<= (+ i 8) n)
+            do (setf (sb-sys:sap-ref-64 to i) (sb-sys:sap-ref-64 sap i))
+               (incf i 8))
+      (loop while (< i n)
+            do (setf (sb-sys:sap-ref-8 to i) (sb-sys:sap-ref-8 sap i))
+               (incf i)))))
+
 (defun output-bytes (out sap start end)
   "Add SAP[START..END) to OUT."
   (declare (type sb-sys:system-area-pointer sap)
@@ -83,16 +102,18 @@
     (if (> n (length (output-buffer out)))
         (%write-all (output-fd out) (sb-sys:sap+ sap start) n)
         (let ((buffer (output-buffer out)))
-          (sb-sys:with-pinned-objects (buffer)
-            (sb-alien:alien-funcall
-             (sb-alien:extern-alien "memcpy"
-                                    (function sb-alien:void
-                                              sb-sys:system-area-pointer
-                                              sb-sys:system-area-pointer
-                                              sb-alien:unsigned-long))
-             (sb-sys:sap+ (sb-sys:vector-sap buffer) (output-fill out))
-             (sb-sys:sap+ sap start)
-             n))
+          (if (<= n 64)
+              (%copy-small buffer (output-fill out) (sb-sys:sap+ sap start) n)
+              (sb-sys:with-pinned-objects (buffer)
+                (sb-alien:alien-funcall
+                 (sb-alien:extern-alien "memcpy"
+                                        (function sb-alien:void
+                                                  sb-sys:system-area-pointer
+                                                  sb-sys:system-area-pointer
+                                                  sb-alien:unsigned-long))
+                 (sb-sys:sap+ (sb-sys:vector-sap buffer) (output-fill out))
+                 (sb-sys:sap+ sap start)
+                 n)))
           (incf (output-fill out) n)))))
 
 (declaim (inline output-byte))
