@@ -445,3 +445,13 @@ change); `src.txt -Hn '$'` 76-83 -> 69-77.  Making `output-bytes` inline so
 that no SAP is boxed for each line changed nothing (tree `$` 34 -> 33).
 Output equals the build before for 36 combinations of options and patterns and
 5 on the large file; `make test-grep` 25, 3022, 3022 passed.
+
+## One pass for a plain line
+
+An uncolored line without `-b`, `-T`, `-Z` or `-o` is written by
+`output-plain-line`: one room check, the name, the number and the text copied
+in one go.  ms, before -> after, three runs each: tree `-rn` `$` 33-37 ->
+32-34, `[0-9]+` 22-28 -> 21-25, `x` 18-21 -> 18-20; `src.txt -Hn '$'` 70-75
+-> 64-69.  `$` is still about 5 ms behind `rg -n` (27).  Output equals the
+build before for 13 option sets and four patterns over the tree, six on the
+large file and stdin; `make test-grep` 25, 3022, 3022 passed.
