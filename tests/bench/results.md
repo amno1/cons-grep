@@ -455,3 +455,21 @@ in one go.  ms, before -> after, three runs each: tree `-rn` `$` 33-37 ->
 -> 64-69.  `$` is still about 5 ms behind `rg -n` (27).  Output equals the
 build before for 13 option sets and four patterns over the tree, six on the
 large file and stdin; `make test-grep` 25, 3022, 3022 passed.
+
+## Where `-rn '$'` over the tree spends its time now
+
+A profile of the one-pass writer (593019 lines out, 30 kHz, the first 540 ms
+skipped so that loading is left out; code addresses named from a map of all
+code objects).  Share of all samples, of which the runtime, GC of the profiling
+run itself and the kernel are about 34%: `output-plain-line` 19.3, the scan for
+the next newline 5.6, `%make-room` (the flush, so the `write` call) 3.5,
+`%write-line` 3.4, `%select` 3.1, `%scan-range` 3.0, `%selectsp` 2.3.
+Inside `output-plain-line` no instruction has more than 5% of its samples, so
+there is no one copy or load to cut.  `output-separator` and `output-bytes`
+have no samples on this path any more; `painted` is run only for colored
+lines and with `-b`, `-T`, `-Z` and `-o`.
+
+Wall clock for the passes over the tree `-rn '$'`, ms: 41 at the start, 38
+with the inline copy, 34 with the digits, 32 with the name as bytes and the
+one-pass line.  `rg -n` takes 27, so about 5 ms (8 ns a line) is left, and it
+is in the per-line steps of searching, not in writing.
