@@ -90,6 +90,7 @@ not collected into one line."
 (defun %start-file (matcher name)
   "Make MATCHER ready for a new file, called NAME in what is written."
   (setf (matcher-name matcher) name
+        (matcher-name-bytes matcher) (and name (string-bytes name))
         (matcher-line matcher) 1
         (matcher-selected matcher) 0
         (matcher-binary matcher) nil

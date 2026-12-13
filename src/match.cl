@@ -84,6 +84,8 @@
   (text :binary :type (member :binary :text :without-match))
   ;; written before each line, or nil
   (name nil :type (or null string))
+  ;; the same, a byte for each character, for a line that is not colored
+  (name-bytes nil :type (or null ub8-vector))
   (line 1 :type fixnum)
   (selected 0 :type fixnum)
   (binary nil :type boolean)
@@ -432,7 +434,9 @@ is true if there is text to write after them."
   (let ((colors (matcher-colors matcher))
         (name (matcher-name matcher)))
     (when name
-      (output-name out colors name)
+      (if colors
+          (output-name out colors name)
+          (output-vector out (the ub8-vector (matcher-name-bytes matcher))))
       (if (matcher-null-names matcher)
           (output-byte out 0)
           (output-separator out colors separator)))

@@ -116,6 +116,23 @@
                  n)))
           (incf (output-fill out) n)))))
 
+(defun string-bytes (string)
+  "The codes of the characters of STRING, as bytes."
+  (declare (type string string))
+  (let* ((chars (coerce string 'simple-string))
+         (bytes (make-array (length chars) :element-type '(unsigned-byte 8))))
+    (declare (type simple-string chars))
+    (dotimes (i (length chars) bytes)
+      (setf (aref bytes i) (logand (char-code (char chars i)) 255)))))
+
+(defun output-vector (out vector)
+  "Add the bytes of VECTOR to OUT."
+  (declare (type ub8-vector vector)
+           ;; a SAP is boxed for the call
+           (sb-ext:muffle-conditions sb-ext:compiler-note))
+  (sb-sys:with-pinned-objects (vector)
+    (output-bytes out (sb-sys:vector-sap vector) 0 (length vector))))
+
 (declaim (inline output-byte))
 (defun output-byte (out byte)
   "Add BYTE to OUT."

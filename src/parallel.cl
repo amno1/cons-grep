@@ -246,7 +246,9 @@ between the engine and the DFA, and the states of its DFAs."
          (line 1))
     (declare (type fixnum position line))
     (loop for part across parts
-          do (setf (matcher-name (part-matcher part)) (matcher-name matcher)))
+          do (setf (matcher-name (part-matcher part)) (matcher-name matcher)
+                   (matcher-name-bytes (part-matcher part))
+                   (matcher-name-bytes matcher)))
     (output-flush out)
     (loop while (and (< position size) (not (%answeredp matcher)))
           do (multiple-value-bind (used next)
