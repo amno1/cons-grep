@@ -124,8 +124,8 @@ options `-E -i -v -w -x -F`.
 
 ## Building
 
-This repository expects `conslib`, `cons-rg` and `character-classes` next to it, in the same
-parent directory. `make` builds `bin/grep`.
+This repository expects `conslib`, `cons-rg` and `character-classes` next to
+it, in the same parent directory. `make` builds `bin/grep`.
 
 ## About
 
