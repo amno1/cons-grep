@@ -106,6 +106,12 @@ Both take `:regexp-extended`, `:ignore-case`, `:invert`, `:word`,
 takes `:line-numbers`, `:count` and `:stream`, writes what the command would,
 and returns true if any line was selected. It does not walk directories.
 
+## Building
+
+This repository expects `consutils` (for `consutils/common`), `cons-rg` and
+`character-classes` next to it, in the same parent directory. `make` builds
+`bin/grep`.
+
 ## About
 
 A GNU `grep` clone for SBCL, on the cons-rg regexp library. Large files and
