@@ -25,15 +25,21 @@
       (let* ((dir (make-pathname :directory (pathname-directory this-file)
                                  :name nil :type nil))
              (common (merge-pathnames
-                      (make-pathname :directory '(:relative :up "common"))
+                      (make-pathname :directory '(:relative :up "consutils" "common"))
                       dir))
              (char-classes (probe-file
                             (merge-pathnames
                              (make-pathname
-                              :directory '(:relative :up :up "character-classes"))
-                             dir))))
+                              :directory '(:relative :up "character-classes"))
+                             dir)))
+             (cons-rg (probe-file
+                       (merge-pathnames
+                        (make-pathname :directory '(:relative :up "cons-rg"))
+                        dir))))
         (when char-classes
           (pushnew char-classes asdf:*central-registry* :test #'equal))
+        (when cons-rg
+          (pushnew cons-rg asdf:*central-registry* :test #'equal))
         (pushnew common asdf:*central-registry* :test #'equal)))))
 
 (in-package :grep.system)
@@ -65,7 +71,7 @@
   :version "0.1.0"
   :depends-on (:grep/api "consutils-common" "cons-rg")
   :build-operation program-op
-  :build-pathname "../bin/grep"
+  :build-pathname "bin/grep"
   :entry-point "grep::main"
   :components ((:module "src"
                 :serial t
