@@ -1,7 +1,7 @@
 #!/bin/sh
 # Compare our grep with GNU grep.  Usage: test-gnu.sh [PROGRAM]
 
-ours=$(realpath -s "${1:-$(dirname "$0")/../../bin/grep}")
+ours=$(realpath -s "${1:-$(dirname "$0")/../bin/grep}")
 gnu=${GNU_GREP:-/usr/bin/grep}
 dir=$(mktemp -d) || exit 1
 trap 'rm -rf "$dir"' EXIT
