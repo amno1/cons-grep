@@ -138,6 +138,8 @@ Exit status is 0 if any line is selected, 1 otherwise, 2 on error.
 
 (defun %file-string (file)
   "What FILE holds, one character for each byte; - is standard input."
+  ;; The argument is a string of any kind.
+  (declare (sb-ext:muffle-conditions sb-ext:compiler-note))
   (handler-case
       (with-open-stream
           (in (if (string= file "-")
@@ -154,9 +156,9 @@ Exit status is 0 if any line is selected, 1 otherwise, 2 on error.
 (defun %number (value what)
   "The number that the string VALUE writes, or an error about WHAT."
   (let ((n (ignore-errors (parse-integer value))))
-    (unless (and n (<= n most-positive-fixnum))
+    (unless (typep n 'fixnum)
       (usage-failure "~a: invalid ~a" value what))
-    n))
+    (the fixnum n)))
 
 (defun %context (value)
   (let ((n (%number value "context length argument")))
@@ -166,7 +168,7 @@ Exit status is 0 if any line is selected, 1 otherwise, 2 on error.
 
 (defun %file-patterns (file)
   "The patterns in FILE, one to a line."
-  (let* ((bytes (%file-string file))
+  (let* ((bytes (the (simple-array character (*)) (%file-string file)))
          (end (length bytes)))
     (cond ((zerop end) nil)
           (t (when (char= (char bytes (1- end)) #\Newline)
@@ -183,6 +185,8 @@ Exit status is 0 if any line is selected, 1 otherwise, 2 on error.
                 (list (cons include (%compile-glob glob))))))
 
 (defun %add-dir-filter (config glob)
+  ;; The argument is a string of any kind.
+  (declare (sb-ext:muffle-conditions sb-ext:compiler-note))
   (push (%compile-glob (string-right-trim "/" glob))
         (config-dir-filters config)))
 
@@ -197,6 +201,8 @@ Exit status is 0 if any line is selected, 1 otherwise, 2 on error.
 
 (defun %binary-files (value)
   "What --binary-files=VALUE asks for."
+  ;; The argument is a string of any kind.
+  (declare (sb-ext:muffle-conditions sb-ext:compiler-note))
   (cond ((string= value "binary") :binary)
         ((string= value "text") :text)
         ((string= value "without-match") :without-match)
@@ -204,6 +210,8 @@ Exit status is 0 if any line is selected, 1 otherwise, 2 on error.
 
 (defun %exclude-from (config file)
   "Add an --exclude for each line of FILE."
+  ;; The argument is a string of any kind.
+  (declare (sb-ext:muffle-conditions sb-ext:compiler-note))
   (unless (or (string= file "-") (probe-file (sb-ext:parse-native-namestring file)))
     (usage-failure "~a: No such file or directory" file))
   (dolist (line (split-string (%file-string file) #\Newline t))
@@ -213,6 +221,8 @@ Exit status is 0 if any line is selected, 1 otherwise, 2 on error.
 
 (defun %directories (config value)
   "Take in --directories=VALUE."
+  ;; The argument is a string of any kind.
+  (declare (sb-ext:muffle-conditions sb-ext:compiler-note))
   (cond ((string= value "recurse")
          (unless (config-recurse config)
            (setf (config-recurse config) :plain)))
@@ -225,6 +235,8 @@ Exit status is 0 if any line is selected, 1 otherwise, 2 on error.
 
 (defun %devices (value)
   "What --devices=VALUE asks for."
+  ;; The argument is a string of any kind.
+  (declare (sb-ext:muffle-conditions sb-ext:compiler-note))
   (cond ((string= value "read") :read)
         ((string= value "skip") :skip)
         (t (usage-failure "unknown devices method"))))
@@ -262,10 +274,13 @@ Exit status is 0 if any line is selected, 1 otherwise, 2 on error.
     (#\a (setf (config-text config) :text))
     (#\I (setf (config-text config) :without-match))
     ((#\0 #\1 #\2 #\3 #\4 #\5 #\6 #\7 #\8 #\9)
-     (setf (config-digits config)
-           (min most-positive-fixnum
-                (+ (* 10 (or (config-digits config) 0))
-                   (digit-char-p key)))))
+     (let ((old (or (config-digits config) 0)))
+       (declare (type (integer 0 #.most-positive-fixnum) old))
+       (setf (config-digits config)
+             (if (> old (floor most-positive-fixnum 10))
+                 most-positive-fixnum
+                 (min most-positive-fixnum
+                      (+ (* 10 old) (the (integer 0 9) (digit-char-p key))))))))
     (t (%apply-other-option config key value))))
 
 (defun %apply-option (config key value)
