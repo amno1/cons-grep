@@ -148,6 +148,8 @@ WORD and WHOLE are as for MAKE-MATCHER."
 
 (defun escape-pattern (string)
   "A basic regexp that matches STRING and nothing else."
+  ;; STRING is of any kind.
+  (declare (sb-ext:muffle-conditions sb-ext:compiler-note))
   (with-output-to-string (s)
     (loop for c across string
           do (when (find c ".[*^$\\")
@@ -156,6 +158,8 @@ WORD and WHOLE are as for MAKE-MATCHER."
 
 (defun %fixed-patterns (strings)
   "The basic regexps that match STRINGS, as one where that can be done."
+  ;; The strings are of any kind.
+  (declare (sb-ext:muffle-conditions sb-ext:compiler-note))
   (let ((patterns (mapcar #'escape-pattern strings)))
     (if (and (rest patterns)
              (notany (lambda (pattern) (zerop (length pattern))) patterns))
@@ -276,6 +280,7 @@ regexps of DIALECT, or strings to be taken as they are if FIXED."
 
 (declaim (inline %word-before-p))
 (defun %word-before-p (matcher sap beg at)
+  (declare (type fixnum beg at))
   (and (> at beg)
        (word-code-p (sap-prev-codepoint sap at beg (matcher-utf8 matcher))
                     (matcher-utf8 matcher))))
@@ -290,6 +295,7 @@ regexps of DIALECT, or strings to be taken as they are if FIXED."
 
 (declaim (inline %word-after-p))
 (defun %word-after-p (matcher sap at end)
+  (declare (type fixnum at end))
   (and (< at end)
        (word-code-p (%character-at matcher sap at end) (matcher-utf8 matcher))))
 
@@ -311,6 +317,9 @@ regexps of DIALECT, or strings to be taken as they are if FIXED."
       (string-set-match (matcher-set matcher) sap from limit)
       (match-in-sap regexp sap from beg end limit registers)))
 
+(declaim (ftype (function * (values (or null fixnum) (or null fixnum)
+                                    &optional))
+                %search-by %next-of %next-match))
 (defun %search-by (matcher regexp registers sap beg from end)
   "Where the first match at or after FROM begins and ends, or nil."
   (declare (type fixnum beg from end))
@@ -371,12 +380,15 @@ in the line SAP[BEG..END), or NIL."
       (%next-of matcher nil nil sap beg from end)
       (let ((start nil)
             (stop nil))
+        (declare (type (or null fixnum) start stop))
         (loop for regexp in (matcher-exact matcher)
               for registers in (matcher-exact-registers matcher)
               do (multiple-value-bind (at to)
                      (%next-of matcher regexp registers sap beg from end)
                    (when (and at (or (not start) (< at start)
-                                     (and (= at start) (> to stop))))
+                                     (and (= at start)
+                                          (> (the fixnum to)
+                                             (the fixnum stop)))))
                      (setf start at
                            stop to))))
         (values start stop))))
@@ -446,7 +458,7 @@ is true if there is text to write after them."
       (output-separator out colors separator))
     (when (matcher-byte-offsets matcher)
       (painted (out colors colors-bn)
-        (output-number out (+ (matcher-base matcher) offset)
+        (output-number out (the fixnum (+ (matcher-base matcher) offset))
                        (matcher-width matcher)))
       (output-separator out colors separator))
     (when (and textp
@@ -476,6 +488,7 @@ is true if there is text to write after them."
                  (%next-match matcher sap start from end)
                (unless at
                  (return))
+               (setf to (the fixnum to))
                (cond ((> to at)
                       (%write-head matcher out at number separator t)
                       (%sgr-start out colors params)
@@ -502,6 +515,7 @@ colors LINE and MATCH.  Return where that is."
                  (%next-match matcher sap start from end)
                (unless (and at (< at end))
                  (return))
+               (setf to (the fixnum to))
                (cond ((> to at)
                       (%sgr-start out colors line)
                       (output-bytes out sap done at)
@@ -569,7 +583,8 @@ SEPARATOR is a colon for a selected line."
            (output-byte out +newline+))
           ((%matchingp matcher selected)
            (%write-matches matcher out sap start end number separator))))
-  (setf (matcher-printed matcher) (+ (matcher-base matcher) end 1)))
+  (setf (matcher-printed matcher)
+        (the fixnum (+ (matcher-base matcher) end 1))))
 
 (defun %lines-back (matcher sap start count)
   "Return where the line begins that is up to COUNT unwritten lines before
@@ -602,10 +617,13 @@ the one at START, and how many lines that is."
     (loop for number of-type fixnum downfrom (1- (matcher-line matcher))
             to (- (matcher-line matcher) count)
           for end = (simd-find-u8-sap-forward sap from start +newline+)
-          do (%write-line matcher out sap from end
-                          (- (matcher-line matcher) count
-                             (- number (1- (matcher-line matcher))))
-                          (char-code #\-))
+          do (let* ((line (matcher-line matcher))
+                    (behind (the fixnum (- number (1- line))))
+                    (shown (the fixnum (- line count))))
+               (declare (type fixnum line behind shown))
+               (%write-line matcher out sap from end
+                            (the fixnum (- shown behind))
+                            (char-code #\-)))
              (setf from (1+ end)))))
 
 (declaim (inline trial-pending-p))
@@ -649,7 +667,8 @@ has been selected, and neither lines nor their number are to be written."
   (when (plusp (matcher-pending matcher))
     (decf (matcher-pending matcher))
     (if (%mutedp matcher)
-        (setf (matcher-printed matcher) (+ (matcher-base matcher) end 1))
+        (setf (matcher-printed matcher)
+              (the fixnum (+ (matcher-base matcher) end 1)))
         (%write-line matcher out sap start end (matcher-line matcher)
                      (char-code #\-)))))
 
@@ -747,15 +766,17 @@ that may match next at HIT, or nil; HIT is END if it matches nowhere."
                (>= (aref trial 0) +slice+)
                (>= (aref trial 2) +slice+))
       ;; times per byte, without dividing
-      (let ((engine (* (aref trial 1) (aref trial 2)))
-            (dfa (* (aref trial 3) (aref trial 0))))
+      (let ((engine (the fixnum (* (aref trial 1) (aref trial 2))))
+            (dfa (the fixnum (* (aref trial 3) (aref trial 0)))))
+        (declare (type fixnum engine dfa))
         ;; an engine far behind is too costly to time any further
-        (when (or (> engine (* 4 dfa))
+        (when (or (> engine (the fixnum (* 4 dfa)))
                   (and (>= (aref trial 0) +sample+)
                        (>= (aref trial 2) +sample+)))
           ;; the DFA unless the engine is a quarter faster: a tie on a
           ;; sample says little, and the engine is the one that can go wrong
-          (setf (matcher-scan matcher) (< (* 4 dfa) (* 5 engine))
+          (setf (matcher-scan matcher) (< (the fixnum (* 4 dfa))
+                                          (the fixnum (* 5 engine)))
                 (matcher-settled matcher) +retry+)
           (fill trial 0))))))
 
@@ -793,7 +814,7 @@ has been given fewer bytes, and time it."
            (type fixnum start end))
   (if (<= (- end start) +slice+)
       end
-      (let ((newline (simd-find-u8-sap-forward sap (+ start +slice+) end
+      (let ((newline (simd-find-u8-sap-forward sap (the fixnum (+ start +slice+)) end
                                                +newline+)))
         (declare (type fixnum newline))
         (if (< newline 0) end (1+ newline)))))
@@ -826,7 +847,7 @@ has been given fewer bytes, and time it."
     (loop while (and (< at end)
                      (= (sb-sys:sap-ref-8 sap at) +newline+))
           do (incf at))
-    (- at pos)))
+    (the fixnum (- at pos))))
 
 (defun %count-empty (matcher sap pos end selected)
   "Count the empty lines from POS on at once, as all are alike.  SELECTED is
@@ -837,7 +858,7 @@ true if the first of them is to be.  Return where the next line begins."
     (when selected
       (incf (matcher-selected matcher) count))
     (incf (matcher-line matcher) count)
-    (+ pos count)))
+    (the fixnum (+ pos count))))
 
 (defun %count-range (matcher sap start end)
   "Count the lines of SAP[START..END), which begins a line, all at once if
