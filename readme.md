@@ -10,6 +10,45 @@ article](https://en.wikipedia.org/wiki/Grep). For usage see [the manual
 page](https://man7.org/linux/man-pages/man1/grep.1.html) installed on your
 system or the [GNU manual](https://www.gnu.org/software/grep/manual/grep.html).
 
+## Examples
+
+```console
+# Lines that contain a string
+$ printf 'apple\nbanana\ncherry\n' | grep an
+banana
+
+# Lines that do not
+$ printf 'apple\nbanana\ncherry\n' | grep -v an
+apple
+cherry
+
+# Count them, with line numbers, ignoring case
+$ printf 'Apple\nbanana\napple pie\n' | grep -c -i apple; printf 'Apple\nbanana\napple pie\n' | grep -n -i apple
+2
+1:Apple
+3:apple pie
+
+# Only the matching part
+$ echo 'x=12, y=345' | grep -o '[0-9]*'
+12
+345
+
+# Extended regexps and whole words
+$ printf 'cat\ncatalog\ndog\n' | grep -E -w 'cat|dog'
+cat
+dog
+
+# Search a directory tree
+$ mkdir -p src; echo 'TODO: fix' > src/a.c; echo done > src/b.c; grep -r TODO src
+src/a.c:TODO: fix
+
+# Context around a match
+$ seq 10 | grep -B1 -A1 5
+4
+5
+6
+```
+
 ## Differences from GNU
 
 - `-P` (Perl regexps) and `-z` (NUL-terminated lines) are not supported.
