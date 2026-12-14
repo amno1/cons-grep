@@ -69,6 +69,7 @@ the one that writes.")
                                           :element-type '(unsigned-byte 8))))
 
 (defun %make-jobs (count)
+  (declare (type fixnum count))
   (coerce (loop repeat count collect (make-job)) 'simple-vector))
 
 (declaim (inline %job))
@@ -91,8 +92,9 @@ the one that writes.")
   (sb-thread:with-mutex ((ring-lock ring))
     (incf (ring-put ring)))
   (sb-thread:signal-semaphore (ring-work ring))
-  (when (ring-alone ring)
-    (funcall (ring-alone ring))))
+  (let ((alone (ring-alone ring)))
+    (when alone
+      (funcall alone))))
 
 (defun %take (ring)
   "Return the next job to do, or nil when there are no more."
@@ -113,6 +115,9 @@ the one that writes.")
 
 (defun %write-job (ring job emit)
   "Call EMIT on JOB, and make its place in RING free."
+  (declare (type ring ring)
+           (type job job)
+           (type function emit))
   (unless (ring-failure ring)
     (handler-case (funcall emit job)
       (serious-condition (e)
@@ -140,6 +145,8 @@ the one that writes.")
 PRODUCE is called with the ring.  Each thread has a state from MAKE-STATE, and
 calls PERFORM on a job and that state.  EMIT is called on each job and a
 state, one job at a time, in the order they were put."
+  (declare (type (integer 1 65536) threads)
+           (type function produce make-state perform emit))
   (let* ((slots (* +jobs-per-thread+ threads))
          (ring (make-ring :jobs (%make-jobs slots)
                           :room (sb-thread:make-semaphore :count slots))))
@@ -153,7 +160,8 @@ state, one job at a time, in the order they were put."
           (run-parallel
            (1+ threads)
            (lambda (tid actual sap)
-             (declare (ignore sap))
+             (declare (ignore sap)
+                      (type fixnum tid actual))
              (cond ((plusp tid)
                     (let ((state (funcall make-state)))
                       (loop while (step-once state))))
