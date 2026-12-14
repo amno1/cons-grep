@@ -27,7 +27,9 @@
 
 (defun %decode (string)
   "The characters of STRING, which has one character for each byte of UTF-8."
-  (declare (type string string))
+  (declare (type string string)
+           ;; STRING is of any kind.
+           (sb-ext:muffle-conditions sb-ext:compiler-note))
   (if (every (lambda (c) (< (char-code c) 128)) string)
       string
       (sb-ext:octets-to-string
@@ -36,6 +38,9 @@
 
 (defun %joinablep (pattern)
   "True if PATTERN means the same as one choice among several."
+  (declare (type string pattern)
+           ;; PATTERN is of any kind.
+           (sb-ext:muffle-conditions sb-ext:compiler-note))
   (and (plusp (length pattern))
        (not (loop for i from 0 below (1- (length pattern))
                   thereis (and (char= (char pattern i) #\\)
@@ -52,10 +57,9 @@
         ;; each has to be a regexp on its own
         (dolist (pattern patterns)
           (compile-regexp pattern :dialect (%dialect config) :utf8 utf8))
-        (list (format nil (if (eq (%dialect config) :ere)
-                              "~{~a~^|~}"
-                              "~{~a~^\\|~}")
-                      patterns)))
+        (list (if (eq (%dialect config) :ere)
+                  (format nil "~{~a~^|~}" patterns)
+                  (format nil "~{~a~^\\|~}" patterns))))
       patterns))
 
 (defun %patterns (config utf8)
@@ -75,6 +79,8 @@
 
 (defun %colors (config)
   "The colors to write in, or nil."
+  ;; TERM is a string of any kind.
+  (declare (sb-ext:muffle-conditions sb-ext:compiler-note))
   (when (case (config-color config)
           (:always t)
           (:auto (let ((term (%getenv "TERM")))
@@ -83,6 +89,8 @@
 
 (defun %dfa-wanted ()
   "What GREP_DFA asks for: 0 for no DFA, scan to scan whenever one can."
+  ;; The value is a string of any kind.
+  (declare (sb-ext:muffle-conditions sb-ext:compiler-note))
   (let ((value (%getenv "GREP_DFA")))
     (cond ((equal value "0") nil)
           ((equal value "scan") :scan)
@@ -173,6 +181,7 @@ NAME if NUL, else a colon."
 
 (defun %report (config matcher out name count binary)
   "Write what is said after the file NAME, in which COUNT lines were selected."
+  (declare (type fixnum count))
   (let ((colors (matcher-colors matcher)))
     (cond ((config-quiet config))
           ((config-list config)
@@ -194,11 +203,13 @@ NAME if NUL, else a colon."
 
 (defvar *say* nil
   "Takes what is to be said, if it cannot be written at once.")
+(declaim (type (or null function) *say*))
 
 (defun %say (text)
-  (cond (*job* (push text (job-messages *job*)))
-        (*say* (funcall *say* text))
-        (t (diag "~a" text))))
+  (let ((say *say*))
+    (cond (*job* (push text (job-messages *job*)))
+          (say (funcall say text))
+          (t (diag "~a" text)))))
 
 (defconstant +file-threads+ 8
   "How many files are searched at once, unless GREP_THREADS says.  More gain
@@ -208,7 +219,7 @@ nothing, and cost memory and time in the kernel.")
   "The number GREP_THREADS gives, or nil."
   (let* ((raw (%getenv "GREP_THREADS"))
          (n (and raw (parse-integer raw :junk-allowed t))))
-    (and n (plusp n) n)))
+    (and (typep n 'fixnum) (plusp n) n)))
 
 (defun %threads ()
   "How many threads may search one large file."
@@ -223,9 +234,16 @@ nothing, and cost memory and time in the kernel.")
   (unless (config-no-messages config)
     (%say (format nil "~a: ~a" name what))))
 
+;; FILE and OPERAND below are strings of any kind.
+(declaim (inline %dash-p))
+(defun %dash-p (name)
+  "True if NAME is -, which stands for standard input."
+  (declare (sb-ext:muffle-conditions sb-ext:compiler-note))
+  (string= name "-"))
+
 (defun %grep-open (config matcher out file fd)
   "Search FD, which is FILE.  Return the lines selected, or nil on error."
-  (let* ((stdin (string= file "-"))
+  (let* ((stdin (%dash-p file))
          (name (if stdin
                    (or (config-label config) "(standard input)")
                    file)))
@@ -250,7 +268,7 @@ nothing, and cost memory and time in the kernel.")
 
 (defun %grep-file (config matcher out file)
   "Search FILE.  Return the number of lines selected, or nil on error."
-  (if (string= file "-")
+  (if (%dash-p file)
       (%grep-open config matcher out file 0)
       (let ((fd (%open file sb-posix:o-rdonly 0)))
         (if (< fd 0)
@@ -263,7 +281,7 @@ nothing, and cost memory and time in the kernel.")
   "True if the filters leave out OPERAND, named on the command line."
   (and (or (config-filters config) (config-dir-filters config))
        operand
-       (string/= operand "-")
+       (not (%dash-p operand))
        (case (%kind operand t)
          (:directory (%skipped-dir-p config (%suffixes operand)))
          ((:file :other) (%skippedp config (%suffixes operand))))))
@@ -273,7 +291,7 @@ nothing, and cost memory and time in the kernel.")
   (and (or (config-skip-directories config)
            (eq (config-devices config) :skip))
        operand
-       (string/= operand "-")
+       (not (%dash-p operand))
        (case (%kind operand t)
          (:directory (config-skip-directories config))
          (:other (eq (config-devices config) :skip)))))
@@ -283,11 +301,12 @@ nothing, and cost memory and time in the kernel.")
 those could not be found.
 
 OPERAND is NIL for the current directory, whose name is not written."
+  (declare (type function search fail))
   (cond ((%skipped-operand-p config operand))
         ((%left-alone-p config operand))
         ((and (config-recurse config)
               (or (null operand)
-                  (and (string/= operand "-")
+                  (and (not (%dash-p operand))
                        (eq (%kind operand t) :directory))))
          (let ((*walking* t))
            (unless (%walk config operand
@@ -313,6 +332,7 @@ OPERAND is NIL for the current directory, whose name is not written."
 
 (defun %emit (config job matcher out record)
   "Write what JOB found, and give RECORD its result."
+  (declare (type function record))
   (output-send (job-out job) 1)
   (dolist (text (reverse (job-messages job)))
     (diag "~a" text))
@@ -332,6 +352,7 @@ OPERAND is NIL for the current directory, whose name is not written."
 
 (defun %search-first (config matcher out record path)
   "Search the file at PATH here and now, and write what is found."
+  (declare (type function record))
   (let ((*say* nil))
     (handler-case
         (funcall record (%grep-file config matcher out path))
@@ -369,6 +390,7 @@ OPERAND is NIL for the current directory, whose name is not written."
 
 (defun %search-in-turn (config matcher out record)
   "Search the files of CONFIG one after another."
+  (declare (type function record))
   (%search-operands
    config
    (lambda (path) (funcall record (%grep-file config matcher out path)))
@@ -387,6 +409,8 @@ OPERAND is NIL for the current directory, whose name is not written."
 
 (defun %search (config)
   "Search the files of CONFIG; return the exit status."
+  ;; RETURN-FROM leaves through the closure that RECORD is.
+  (declare (sb-ext:muffle-conditions sb-ext:compiler-note))
   (when (%unopened-p config)
     (return-from %search 1))
   (setf (config-threads config) (%threads))
@@ -395,6 +419,7 @@ OPERAND is NIL for the current directory, whose name is not written."
          (selected nil)
          (failed nil)
          (record (lambda (count)
+                   (declare (type (or null fixnum) count))
                    (cond ((null count) (setf failed t))
                          ((plusp count)
                           (setf selected t)
