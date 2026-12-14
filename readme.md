@@ -108,9 +108,8 @@ and returns true if any line was selected. It does not walk directories.
 
 ## Building
 
-This repository expects `consutils` (for `consutils/common`), `cons-rg` and
-`character-classes` next to it, in the same parent directory. `make` builds
-`bin/grep`.
+This repository expects `conslib`, `cons-rg` and `character-classes` next to it, in the same
+parent directory. `make` builds `bin/grep`.
 
 ## About
 

@@ -9,7 +9,7 @@ PROGRAM := bin/grep
 
 all: $(PROGRAM)
 
-$(PROGRAM): grep.asd $(wildcard src/*.cl ../consutils/common/*.asd ../consutils/common/src/*.cl ../cons-rg/*.asd ../cons-rg/src/*.cl)
+$(PROGRAM): grep.asd $(wildcard src/*.cl ../conslib/*.asd ../conslib/src/*.cl ../cons-rg/*.asd ../cons-rg/src/*.cl)
 	@mkdir -p bin
 	rm -f $(PROGRAM)
 	$(LISP) $(LISPFLAGS) \
