@@ -49,6 +49,39 @@ $ seq 10 | grep -B1 -A1 5
 6
 ```
 
+## Use from the REPL
+
+The `grep` system has a function that works on strings and files, so that no
+process is started:
+
+```lisp
+(asdf:load-system :grep)
+
+;; The lines that contain a pattern
+(grep:grep-string "an" (format nil "apple~%banana~%cherry~%"))
+;; => ("banana"), (2)
+
+;; Ignore case, invert, fixed strings
+(grep:grep-string "AN" (format nil "apple~%banana~%cherry~%") :ignore-case t :invert t)
+;; => ("apple" "cherry"), (1 3)
+
+;; Extended regexps and whole words
+(grep:grep-string "cat|dog" (format nil "cat~%catalog~%dog~%") :regexp-extended t :word t)
+;; => ("cat" "dog"), (1 3)
+
+;; Search files, as the command does
+(sh:tee '("a.txt") :input (format nil "TODO: fix~%done~%") :stream nil)
+;; => T
+(grep:grep "TODO" "a.txt" :line-numbers t)
+;; prints: 1:TODO: fix
+;; => T
+
+;; Only count
+(grep:grep "o" "a.txt" :count t)
+;; prints: 1
+;; => T
+```
+
 ## Differences from GNU
 
 - `-P` (Perl regexps) and `-z` (NUL-terminated lines) are not supported.
