@@ -24,6 +24,8 @@
 
 (declaim (optimize (speed 3) (safety 1)))
 
+(declaim (ftype (function () (values fixnum &optional)) consutils.pool:ncpus))
+
 (defconstant +newline+ 10)
 (defconstant +buffer-size+ (* 128 1024))
 
