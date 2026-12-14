@@ -193,18 +193,20 @@ is one of them."
   (loop for string in (if (listp pattern) pattern (list pattern))
         append (or (%lines string) (list ""))))
 
-(defun %api-matcher (pattern &key regexp-extended ignore-case invert word
-                                  whole-line fixed line-numbers quiet)
-  "A matcher for the keywords of GREP and GREP-STRING."
+(defun %api-matcher (pattern &key extended-regexp ignore-case invert-match
+                                  word-regexp line-regexp fixed-strings)
+  "A matcher for the keywords of GREP-STRING."
   (make-matcher (%pattern-list pattern)
-                :dialect (if (and regexp-extended (not fixed)) :ere :bre)
-                :fixed fixed
+                :dialect (if (and extended-regexp (not fixed-strings))
+                             :ere
+                             :bre)
+                :fixed fixed-strings
                 :case-fold ignore-case
-                :invert invert
-                :word word
-                :whole whole-line
-                :line-numbers line-numbers
-                :quiet quiet
+                :invert invert-match
+                :word word-regexp
+                :whole line-regexp
+                :line-numbers t
+                :quiet nil
                 :text :binary
                 :dfa :auto))
 
@@ -216,20 +218,22 @@ is one of them."
                                   :external-format '(:utf-8 :replacement #\?))
     (setf (output-fill out) 0)))
 
-(defun grep-string (pattern string &key regexp-extended ignore-case invert
-                                        word whole-line fixed)
+(defun grep-string (pattern string &key extended-regexp ignore-case
+                                        invert-match word-regexp line-regexp
+                                        fixed-strings)
   "Return the lines of STRING that match PATTERN, and a list of their numbers.
 
 PATTERN is a regexp, or a list of them of which any may match.  A true
-REGEXP-EXTENDED, IGNORE-CASE, INVERT, WORD, WHOLE-LINE or FIXED is as the
-option -E, -i, -v, -w, -x or -F of the command."
+EXTENDED-REGEXP, IGNORE-CASE, INVERT-MATCH, WORD-REGEXP, LINE-REGEXP or
+FIXED-STRINGS is as the option -E, -i, -v, -w, -x or -F of the command."
   (declare (type string string)
            (sb-ext:muffle-conditions sb-ext:compiler-note))
-  (let* ((matcher (%api-matcher pattern :regexp-extended regexp-extended
+  (let* ((matcher (%api-matcher pattern :extended-regexp extended-regexp
                                         :ignore-case ignore-case
-                                        :invert invert :word word
-                                        :whole-line whole-line :fixed fixed
-                                        :line-numbers t))
+                                        :invert-match invert-match
+                                        :word-regexp word-regexp
+                                        :line-regexp line-regexp
+                                        :fixed-strings fixed-strings))
          (out (make-output :fd -1))
          (octets (sb-ext:string-to-octets string :external-format :utf-8))
          (buffer (replace (make-array (length octets)
@@ -244,44 +248,5 @@ option -E, -i, -v, -w, -x or -F of the command."
           collect (subseq line (1+ colon)) into lines
           collect (parse-integer line :end colon) into numbers
           finally (return (values lines numbers)))))
-
-(defun %grep-path (matcher out path name count stream)
-  "Search the file at PATH, called NAME in what is written to STREAM, or not
-named if NAME is nil.  Return the number of lines selected."
-  (declare (sb-ext:muffle-conditions sb-ext:compiler-note))
-  (with-open-file (in (sb-ext:parse-native-namestring path)
-                      :element-type '(unsigned-byte 8))
-    (multiple-value-bind (selected binary)
-        (grep-fd matcher out (sb-sys:fd-stream-fd in) name)
-      (write-string (%output-text out) stream)
-      (cond (count (format stream "~@[~a:~]~d~%" name selected))
-            ((and binary (plusp selected))
-             (format *error-output* "grep: ~a: binary file matches~%" path)))
-      selected)))
-
-(defun grep (pattern files &key regexp-extended ignore-case invert word
-                                whole-line fixed line-numbers count
-                                (stream *standard-output*))
-  "Write to STREAM the lines of FILES that match PATTERN, as the command does.
-Return true if any line was selected.
-
-FILES is a file name or a list of them; with several, each line begins with
-its file's name.  LINE-NUMBERS is as the option -n, and COUNT, which writes
-only the number of lines selected, as -c.  The rest is as for GREP-STRING.
-A file that cannot be opened is a FILE-ERROR."
-  (declare (sb-ext:muffle-conditions sb-ext:compiler-note))
-  (let ((matcher (%api-matcher pattern :regexp-extended regexp-extended
-                                       :ignore-case ignore-case
-                                       :invert invert :word word
-                                       :whole-line whole-line :fixed fixed
-                                       :line-numbers line-numbers
-                                       :quiet count))
-        (out (make-output :fd -1))
-        (paths (if (listp files) files (list files)))
-        (any nil))
-    (dolist (path paths any)
-      (when (plusp (%grep-path matcher out path
-                               (and (rest paths) path) count stream))
-        (setf any t)))))
 
 ;;; api.cl ends here

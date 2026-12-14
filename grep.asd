@@ -80,4 +80,5 @@
                              (src "walk")
                              (src "queue")
                              (src "driver")
+                             (src "repl")
                              (src "main")))))

@@ -84,7 +84,7 @@
   (when (case (config-color config)
           (:always t)
           (:auto (let ((term (%getenv "TERM")))
-                   (and (= (%isatty 1) 1) term (string/= term "dumb")))))
+                   (and (= (%isatty (config-out-fd config)) 1) term (string/= term "dumb")))))
     (parse-colors (%getenv "GREP_COLORS"))))
 
 (defun %dfa-wanted ()
@@ -333,7 +333,7 @@ OPERAND is NIL for the current directory, whose name is not written."
 (defun %emit (config job matcher out record)
   "Write what JOB found, and give RECORD its result."
   (declare (type function record))
-  (output-send (job-out job) 1)
+  (output-send (job-out job) (config-out-fd config))
   (dolist (text (reverse (job-messages job)))
     (diag "~a" text))
   (cond ((job-large job)
@@ -415,7 +415,7 @@ OPERAND is NIL for the current directory, whose name is not written."
     (return-from %search 1))
   (setf (config-threads config) (%threads))
   (let* ((matcher (%matcher config))
-         (out (make-output))
+         (out (make-output :fd (config-out-fd config)))
          (selected nil)
          (failed nil)
          (record (lambda (count)
@@ -434,8 +434,10 @@ OPERAND is NIL for the current directory, whose name is not written."
           (selected 0)
           (t 1))))
 
-(defun run (config)
-  "Do what CONFIG asks; return the exit status."
+(defun run (config &key (out-fd 1))
+  "Do what CONFIG asks, writing to the descriptor OUT-FD; return the exit
+status."
+  (setf (config-out-fd config) out-fd)
   (if (eq (config-action config) :refused)
       1
       (handler-case (%search config)

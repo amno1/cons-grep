@@ -111,9 +111,9 @@
    #:config-skip-directories
    #:config-devices
    #:config-files
+   #:config-out-fd
 
    ;; From Lisp
-   #:grep
    #:grep-string
    #:escape-pattern
    #:invalid-regexp

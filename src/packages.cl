@@ -22,6 +22,8 @@
   (:import-from #:cons-rg
    #:compile-regexp
    #:invalid-regexp)
+  (:import-from #:conslib.io
+   #:call-with-output-fd)
   (:import-from #:conslib.pool
    #:ncpus
    #:run-parallel)
@@ -32,6 +34,7 @@
    #:diag
    #:with-cli-args
    #:usage-failure
+   #:*signal-usage-errors*
    #:utf8-locale-p
    #:%open
    #:%fnmatch

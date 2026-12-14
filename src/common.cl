@@ -75,6 +75,8 @@
   ;; -d skip, and -D, which when nil reads the devices that are named only
   (skip-directories nil :type boolean)
   (devices nil :type (member nil :read :skip))
-  (files nil :type list))
+  (files nil :type list)
+  ;; the descriptor that the lines are written to
+  (out-fd 1 :type fixnum))
 
 ;;; common.cl ends here
