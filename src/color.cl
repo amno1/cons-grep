@@ -44,8 +44,8 @@
 
 (defun %set-color (colors name value)
   "Take in the entry NAME of GREP_COLORS, whose VALUE may be nil."
-  (declare (type simple-string name)
-           (type (or null simple-string) value))
+  (declare (type (simple-array character (*)) name)
+           (type (or null (simple-array character (*))) value))
   (cond ((string= name "rv") (setf (colors-rv colors) t))
         ((string= name "ne") (setf (colors-ne colors) t))
         ((null value))
@@ -69,8 +69,11 @@
   "The colors that SPEC, the value of GREP_COLORS or nil, asks for.
 
 An entry that is not well formed ends the reading, as in GNU grep."
+  ;; SPEC is a string of any kind.
+  (declare (sb-ext:muffle-conditions sb-ext:compiler-note))
   (let ((colors (make-colors))
-        (spec (coerce (or spec "") 'simple-string)))
+        (spec (coerce (the (or null string) (or spec ""))
+                      '(simple-array character (*)))))
     (loop for start = 0 then (1+ end)
           for end = (position #\: spec :start start)
           for entry = (subseq spec start end)
