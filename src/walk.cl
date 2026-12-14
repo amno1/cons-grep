@@ -32,9 +32,11 @@
 (defconstant +type-file+ 8)
 (defconstant +type-link+ 10)
 
+(declaim (inline %entry-name))
 (defun %entry-name (entry)
   "The name in the directory entry ENTRY, one character for each byte."
-  (let ((length (loop for i from 0
+  (declare (type sb-sys:system-area-pointer entry))
+  (let ((length (loop for i of-type fixnum from 0
                       until (zerop (sb-sys:sap-ref-8 entry (+ +dirent-name+ i)))
                       finally (return i))))
     (let ((name (make-string length)))
@@ -64,6 +66,8 @@
 (defun %kind (path follow)
   "Whether PATH is a :directory, a :file, a :link or :other; and what tells it
 apart from other files.  NIL if there is no status."
+  ;; The device and inode numbers are boxed into the cons.
+  (declare (sb-ext:muffle-conditions sb-ext:compiler-note))
   (with-file-status (status path follow)
     (values (case (logand (st-mode status) +s-ifmt+)
               (#.+s-ifdir+ :directory)
@@ -74,6 +78,8 @@ apart from other files.  NIL if there is no status."
 
 (defun %child (directory name)
   "The path of NAME in DIRECTORY, or NAME alone if DIRECTORY is NIL."
+  ;; The strings are of any kind.
+  (declare (sb-ext:muffle-conditions sb-ext:compiler-note))
   (cond ((null directory) name)
         ((char= (char directory (1- (length directory))) #\/)
          (concatenate 'string directory name))
@@ -81,6 +87,7 @@ apart from other files.  NIL if there is no status."
 
 (defun %entry-kind (path type follow)
   "As %KIND for an entry of a directory, whose type there is TYPE."
+  (declare (type (unsigned-byte 8) type))
   (cond ((= type +type-file+) :file)
         ((and (= type +type-directory+) (not follow)) :directory)
         ((and (= type +type-link+) (not follow)) :link)
@@ -94,7 +101,7 @@ apart from other files.  NIL if there is no status."
 
 (defun %plain-glob-p (glob start end)
   "True if GLOB[START..END) stands for itself."
-  (declare (type string glob)
+  (declare (type simple-string glob)
            (type fixnum start end))
   (loop for i fixnum from start below end
         never (find (char glob i) "*?[\\")))
@@ -102,6 +109,8 @@ apart from other files.  NIL if there is no status."
 (defun %compile-glob (glob)
   "GLOB as (HOW . TEXT): the whole name, its start or its end can be compared
 as it is; the rest is for fnmatch."
+  ;; GLOB is a string of any kind.
+  (declare (sb-ext:muffle-conditions sb-ext:compiler-note))
   (let* ((glob (coerce glob 'simple-string))
          (end (length glob)))
     (cond ((%plain-glob-p glob 0 end) (cons :whole glob))
@@ -123,7 +132,9 @@ as it is; the rest is for fnmatch."
 
 (defun %glob-matches-p (glob name)
   "True if the compiled GLOB matches the file name NAME."
-  (declare (type string name))
+  (declare (type string name)
+           ;; NAME and the text of GLOB are strings of any kind.
+           (sb-ext:muffle-conditions sb-ext:compiler-note))
   (destructuring-bind (how . text) glob
     (if (eq how :fnmatch)
         (%fnmatchp text name)
@@ -136,6 +147,8 @@ as it is; the rest is for fnmatch."
 
 (defun %suffixes (path)
   "PATH, and each part of it that starts after a slash."
+  ;; PATH is a string of any kind.
+  (declare (sb-ext:muffle-conditions sb-ext:compiler-note))
   (cons path
         (loop for i from 0 below (1- (length path))
               when (and (char= (char path i) #\/)
@@ -169,6 +182,7 @@ when the first filter is an --include."
 
 SEEN tells the directories above apart, to find loops of links.  Return false
 if something could not be read."
+  (declare (type function visit))
   (let ((follow (eq (config-recurse config) :follow))
         (ok t))
     (multiple-value-bind (entries failure) (%entries (or directory "."))
