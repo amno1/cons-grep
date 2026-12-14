@@ -51,35 +51,50 @@ $ seq 10 | grep -B1 -A1 5
 
 ## Use from the REPL
 
-The `grep` system has a function that works on strings and files, so that no
-process is started:
+`grep:grep` is the command as a function, like the functions of `shellutils`:
+it takes the pattern and the files, the keywords are the long options of the
+command, and the lines are written to `:stream`, which is `*standard-output*`
+unless you say. It returns the exit status. `grep:grep-string` works on a
+string and returns the lines.
 
 ```lisp
 (asdf:load-system :grep)
 
-;; The lines that contain a pattern
+;; The lines of a string that contain a pattern, and their numbers
 (grep:grep-string "an" (format nil "apple~%banana~%cherry~%"))
 ;; => ("banana"), (2)
 
-;; Ignore case, invert, fixed strings
-(grep:grep-string "AN" (format nil "apple~%banana~%cherry~%") :ignore-case t :invert t)
+;; Ignore case, invert
+(grep:grep-string "AN" (format nil "apple~%banana~%cherry~%")
+                  :ignore-case t :invert-match t)
 ;; => ("apple" "cherry"), (1 3)
 
 ;; Extended regexps and whole words
-(grep:grep-string "cat|dog" (format nil "cat~%catalog~%dog~%") :regexp-extended t :word t)
+(grep:grep-string "cat|dog" (format nil "cat~%catalog~%dog~%")
+                  :extended-regexp t :word-regexp t)
 ;; => ("cat" "dog"), (1 3)
 
 ;; Search files, as the command does
-(sh:tee '("a.txt") :input (format nil "TODO: fix~%done~%") :stream nil)
-;; => T
-(grep:grep "TODO" "a.txt" :line-numbers t)
+(grep:grep "TODO" "a.txt" :line-number t)
 ;; prints: 1:TODO: fix
-;; => T
+;; => 0
 
 ;; Only count
 (grep:grep "o" "a.txt" :count t)
 ;; prints: 1
-;; => T
+;; => 0
+
+;; Several files, and what is written goes where you want it
+(with-output-to-string (s)
+  (grep:grep "todo" '("a.txt" "b.txt") :ignore-case t :stream s))
+;; => "a.txt:TODO: fix\nb.txt:todo later\n"
+
+;; The exit status: 0 if a line was selected, 1 if none, 2 on an error
+(grep:grep "zzz" "a.txt")
+;; => 1
+(grep:grep "x" "nope.txt")
+;; prints: grep: nope.txt: No such file or directory
+;; => 2
 ```
 
 ## Differences from GNU
@@ -94,17 +109,18 @@ process is started:
 
 ## From Lisp
 
-The system `grep/api` searches without starting a program.
+`grep` takes all the long options of the command as keywords, without the
+dashes: `:ignore-case`, `:invert-match`, `:extended-regexp`, `:line-number`,
+`:count`, `:recursive`, `:include`, `:max-count`, `:after-context`, and so on.
+A flag takes true, and an option that has an argument takes it: a string or
+a number, or for `:include`, `:exclude`, `:exclude-dir`, `:regexp` and `:file`
+a list of them. The pattern may be `nil` when `:regexp` or `:file` gives it.
+A bad option signals `conslib.common:usage-error`, and does not exit.
 
-```lisp
-(grep.api:grep-string "two" text)      ; the matching lines, and their numbers
-(grep.api:grep "defun" '("a.cl" "b.cl") :line-numbers t)
-```
-
-Both take `:regexp-extended`, `:ignore-case`, `:invert`, `:word`,
-`:whole-line` and `:fixed`, as the options `-E -i -v -w -x -F`. `grep` also
-takes `:line-numbers`, `:count` and `:stream`, writes what the command would,
-and returns true if any line was selected. It does not walk directories.
+The system `grep/api` has no command line and no directory walk. Its
+`grep.api:grep-string` takes `:extended-regexp`, `:ignore-case`,
+`:invert-match`, `:word-regexp`, `:line-regexp` and `:fixed-strings`, as the
+options `-E -i -v -w -x -F`.
 
 ## Building
 
