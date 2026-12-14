@@ -5,6 +5,11 @@ that differs is a bug. As in all programs here, `--help` ends with this
 project's bug address, `--version` names this port, and messages are in English
 and quote with `'…'` in every locale.
 
+For general information about the `grep` command see the [Wikipedia
+article](https://en.wikipedia.org/wiki/Grep). For usage see [the manual
+page](https://man7.org/linux/man-pages/man1/grep.1.html) installed on your
+system or the [GNU manual](https://www.gnu.org/software/grep/manual/grep.html).
+
 ## Differences from GNU
 
 - `-P` (Perl regexps) and `-z` (NUL-terminated lines) are not supported.
