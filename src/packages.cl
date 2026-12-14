@@ -22,10 +22,10 @@
   (:import-from #:cons-rg
    #:compile-regexp
    #:invalid-regexp)
-  (:import-from #:consutils.pool
+  (:import-from #:conslib.pool
    #:ncpus
    #:run-parallel)
-  (:import-from #:consutils.common
+  (:import-from #:conslib.common
    #:%getenv
    #:define-main
    #:*program-name*

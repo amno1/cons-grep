@@ -52,8 +52,8 @@
   :author "Arthur Miller <arthur.miller@live.com>"
   :licence "GPLv3.0"
   :version "0.1.0"
-  :depends-on ("sb-posix" "consutils-common" "consutils-io"
-               "consutils-pool" "cons-rg")
+  :depends-on ("sb-posix" "conslib-common" "conslib-io"
+               "conslib-pool" "cons-rg")
   :components ((:module "src"
                 :serial t
                 :components ((src "packages-api")
@@ -69,7 +69,7 @@
   :author "Arthur Miller <arthur.miller@live.com>"
   :licence "GPLv3.0"
   :version "0.1.0"
-  :depends-on (:grep/api "consutils-common" "cons-rg")
+  :depends-on (:grep/api "conslib-common" "cons-rg")
   :build-operation program-op
   :build-pathname "bin/grep"
   :entry-point "grep::main"

@@ -59,7 +59,7 @@
    #:simd-count-empty-lines-sap
    #:make-line-counter
    #:simd-find-u8-sap-backward)
-  (:import-from #:consutils.common
+  (:import-from #:conslib.common
    #:%read
    #:%pread
    #:with-fd-status
@@ -69,9 +69,9 @@
    #:+s-ifreg+
    #:errno
    #:strerror)
-  (:import-from #:consutils.io
+  (:import-from #:conslib.io
    #:full-write)
-  (:import-from #:consutils.pool
+  (:import-from #:conslib.pool
    #:run-parallel)
   (:export
    ;; Configuration
