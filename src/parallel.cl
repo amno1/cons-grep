@@ -61,9 +61,10 @@
 (defun %large-file-size (fd)
   "The size of FD if it is a regular file worth splitting, else NIL."
   (with-fd-status (status fd)
-    (and (mode-type-p (st-mode status) +s-ifreg+)
-         (>= (st-size status) +parallel-min-size+)
-         (st-size status))))
+    (let ((size (the fixnum (st-size status))))
+      (and (mode-type-p (st-mode status) +s-ifreg+)
+           (>= size +parallel-min-size+)
+           size))))
 
 (defun %pread-into (fd buffer offset count)
   "Read COUNT bytes at OFFSET of FD into BUFFER.  Return how many there were."
@@ -88,7 +89,8 @@ or past a NUL byte if NUL says that one ends a line too."
            (type ub8-vector scratch))
   (loop
     (let ((n (%pread-into fd scratch position
-                          (min (length scratch) (- size position)))))
+                          (min (length scratch)
+                               (the fixnum (- size position))))))
       (when (zerop n)
         (return size))
       (let ((end (position-if (lambda (byte)
@@ -96,7 +98,7 @@ or past a NUL byte if NUL says that one ends a line too."
                                     (and nul (= byte 0))))
                               scratch :end n)))
         (when end
-          (return (+ position end 1))))
+          (return (the fixnum (+ position end 1)))))
       (incf position n))))
 
 (defun %split (parts fd position size scratch nul)
@@ -107,9 +109,11 @@ and where the next block begins."
   (let ((used 0))
     (loop while (and (< used (length parts)) (< position size))
           do (let ((part (svref parts used))
-                   (end (if (>= (+ position +block-size+) size)
+                   (end (if (>= (the fixnum (+ position +block-size+)) size)
                             size
-                            (%line-end fd (+ position +block-size+ -1)
+                            (%line-end fd
+                                       (the fixnum
+                                            (+ position +block-size+ -1))
                                        size scratch nul))))
                (setf (part-offset part) position
                      (part-length part) (- end position)
@@ -119,11 +123,16 @@ and where the next block begins."
 
 (defun %each-part (count threads function)
   "Call FUNCTION on each index below COUNT, in up to THREADS threads."
+  (declare (type fixnum count)
+           (type (integer 1 65536) threads)
+           (type function function))
   (multiple-value-bind (actual failure)
       (run-parallel (min count threads)
                     (lambda (tid actual sap)
-                      (declare (ignore sap))
-                      (loop for i from tid below count by actual
+                      (declare (ignore sap)
+                               (type fixnum tid actual))
+                      (loop for i of-type fixnum from tid below count
+                              by actual
                             do (funcall function i))))
     (declare (ignore actual))
     (when failure
@@ -131,6 +140,8 @@ and where the next block begins."
 
 (defun %read-part (part fd)
   "Read the block of PART, and count its lines if they are numbered."
+  ;; The SAP is boxed at the full call to the SIMD counter.
+  (declare (sb-ext:muffle-conditions sb-ext:compiler-note))
   (let ((length (part-length part)))
     (when (> length (length (part-buffer part)))
       (setf (part-buffer part)
@@ -162,6 +173,8 @@ and where the next block begins."
 
 A step at a time, so that what comes before a NUL byte is written, as when
 the file is read."
+  ;; The SAP is boxed at the full call to %SCAN-LINES.
+  (declare (sb-ext:muffle-conditions sb-ext:compiler-note))
   (let ((matcher (part-matcher part))
         (buffer (part-buffer part))
         (end (part-length part)))
@@ -178,6 +191,8 @@ the file is read."
 
 (defun %write-part (matcher out part)
   "Write what PART selected, unless the file is binary by now."
+  ;; The SAP is boxed at the full call to %WRITE-ALL.
+  (declare (sb-ext:muffle-conditions sb-ext:compiler-note))
   (let ((found (part-matcher part))
         (written (part-out part)))
     (incf (matcher-selected matcher) (matcher-selected found))
