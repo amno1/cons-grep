@@ -260,8 +260,9 @@ between the engine and the DFA, and the states of its DFAs."
                         'simple-vector))
          (scratch (make-array 4096 :element-type '(unsigned-byte 8)))
          ;; One block alone first, for the others to learn from, then twice as
-         ;; many each time: a file may be settled by an early match.
-         (count 1)
+         ;; many each time: a file may be settled by an early match.  With no
+         ;; DFA to learn there is nothing to wait for, so all start at once.
+         (count (if (matcher-dfa matcher) 1 threads))
          (taught (not (matcher-dfa matcher)))
          (position 0)
          (line 1))
