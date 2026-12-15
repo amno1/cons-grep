@@ -105,8 +105,7 @@ It returns the exit status. `grep:grep-string` works on a string and returns the
 ## Differences from GNU
 
 - `-P` (Perl regexps) is not supported.
-- With `-z` a file is never binary, whatever it holds. The search runs on one
-  thread, whatever the size of the file.
+- With `-z` a file is always treated as text, whatever it holds.
 - `.` matches a byte that is not valid UTF-8, also in a UTF-8 locale.
 - A malformed interval such as `a{x` is an error, not literal text.
 - With a NUL byte in the middle of a file, GNU may print a few more lines

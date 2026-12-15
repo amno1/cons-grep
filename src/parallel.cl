@@ -82,9 +82,10 @@
                         (error "~a" (strerror (errno))))))))
     done))
 
-(defun %line-end (fd position size scratch nul)
+(defun %line-end (fd position size scratch nul zdata)
   "Return where the line holding the byte at POSITION ends, past its newline,
-or past a NUL byte if NUL says that one ends a line too."
+or past a NUL byte if NUL says that one ends a line too.  If ZDATA, lines end
+in NUL alone."
   (declare (type fixnum fd position size)
            (type ub8-vector scratch))
   (loop
@@ -94,14 +95,16 @@ or past a NUL byte if NUL says that one ends a line too."
       (when (zerop n)
         (return size))
       (let ((end (position-if (lambda (byte)
-                                (or (= byte +newline+)
-                                    (and nul (= byte 0))))
+                                (if zdata
+                                    (= byte 0)
+                                    (or (= byte +newline+)
+                                        (and nul (= byte 0)))))
                               scratch :end n)))
         (when end
           (return (the fixnum (+ position end 1)))))
       (incf position n))))
 
-(defun %split (parts fd position size scratch nul)
+(defun %split (parts fd position size scratch nul zdata)
   "Give PARTS the blocks from POSITION on.  Return how many were given one,
 and where the next block begins."
   (declare (type simple-vector parts)
@@ -114,7 +117,7 @@ and where the next block begins."
                             (%line-end fd
                                        (the fixnum
                                             (+ position +block-size+ -1))
-                                       size scratch nul))))
+                                       size scratch nul zdata))))
                (setf (part-offset part) position
                      (part-length part) (- end position)
                      position end)
@@ -149,6 +152,9 @@ and where the next block begins."
     (let ((buffer (part-buffer part)))
       (setf (part-length part)
             (%pread-into fd buffer (part-offset part) length))
+      (when (matcher-null-data (part-matcher part))
+        ;; search the lines that end in NUL as if they ended in newline
+        (swap-nul-newline buffer 0 (part-length part)))
       (when (matcher-line-numbers (part-matcher part))
         (sb-sys:with-pinned-objects (buffer)
           (setf (part-lines part)
@@ -261,14 +267,16 @@ between the engine and the DFA, and the states of its DFAs."
          (line 1))
     (declare (type fixnum position line))
     (loop for part across parts
-          do (setf (matcher-name (part-matcher part)) (matcher-name matcher)
+          do (setf (output-eol (part-out part)) (output-eol out))
+             (setf (matcher-name (part-matcher part)) (matcher-name matcher)
                    (matcher-name-bytes (part-matcher part))
                    (matcher-name-bytes matcher)))
     (output-flush out)
     (loop while (and (< position size) (not (%answeredp matcher)))
           do (multiple-value-bind (used next)
                  (%split (subseq parts 0 count) fd position size scratch
-                         (not (eq (matcher-text matcher) :text)))
+                         (not (eq (matcher-text matcher) :text))
+                         (matcher-null-data matcher))
                (setf position next
                      line (%search-batch parts used fd line threads))
                (dotimes (i used)

@@ -47,7 +47,8 @@
 In a binary file a NUL ends a line too, as in GNU grep."
   (declare (type sb-sys:system-area-pointer sap)
            (type fixnum start end))
-  (when (not (eq (matcher-text matcher) :text))
+  (when (and (not (eq (matcher-text matcher) :text))
+             (not (matcher-null-data matcher)))
     (let ((nul (simd-find-u8-sap-forward sap start end 0)))
       (declare (type fixnum nul))
       (when (>= nul 0)
@@ -113,7 +114,6 @@ not collected into one line."
 (defun %splittablep (matcher)
   "True if the blocks of a file can be searched apart."
   (and (not (matcher-context matcher))
-       (not (matcher-null-data matcher))
        (= (matcher-max-count matcher) most-positive-fixnum)
        (not (eq (matcher-text matcher) :without-match))))
 

@@ -23,6 +23,8 @@ awk 'BEGIN { for (i = 1; i <= 30000; i++) printf "0123456789";
 printf 'a\nb\0c\0\0xay\0tail' > zdata
 printf 'one\ntwo\0three\0' > zdata2
 awk 'BEGIN { for (i = 0; i < 30000; i++) printf "line %d\nfoo%d bar%c", i, i % 1000, 0 }' > zbig
+# several blocks, so that threads split it
+awk 'BEGIN { for (i = 0; i < 400000; i++) printf "line %d\nfoo%d bar baz%c", i, i % 9973, 0 }' > zhuge
 
 # makes more DFA states than are kept, so the DFA gives up
 awk 'BEGIN { srand(1); for (i = 0; i < 20000; i++) { s = ""
@@ -357,6 +359,13 @@ for LC_ALL in C C.UTF-8; do
     check -z -e one -e three zdata2
     check -zc foo zbig
     check -zn 'foo77 ' zbig
+    GREP_THREADS=4
+    export GREP_THREADS
+    for opts in -zc -zn -zb -zo -zcv -zx; do
+        check $opts 'foo77[0-9] bar' zhuge
+        check $opts 'line 77.*' zhuge
+    done
+    unset GREP_THREADS
 done
 
 echo "$passed checks passed, $failed failed"
