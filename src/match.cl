@@ -36,7 +36,7 @@
   ;; what is known of the lines that match without searching them with a
   ;; regexp: that every line does, or the empty ones alone
   (shortcut nil :type (member nil :every :empty))
-  ;; with -o, a regexp that is a run of ASCII characters is found by scanning
+  ;; with -o, a regexp that is a run of characters of a set is found by scanning
   (run nil :type (or null charset-run))
   ;; with -c, a function that counts the lines of a chunk that match the regexp
   (counter nil :type (or null function))
@@ -224,7 +224,7 @@ regexps of DIALECT, or strings to be taken as they are if FIXED."
     (when (and only (matcher-exact matcher) (null (rest (matcher-exact matcher)))
                (not (or word whole fixed invert)))
       (setf (matcher-run matcher)
-            (%ascii-run (first (matcher-exact matcher)))))
+            (%scanned-run (first (matcher-exact matcher)))))
     (when (and regexps (null (rest regexps)) (not (matcher-shortcut matcher))
                (not (matcher-counter matcher)))
       (setf (matcher-set matcher) (make-regexp-string-set (first regexps))))
@@ -482,14 +482,29 @@ is true if there is text to write after them."
   "True if a line that is SELECTED, or not, has a match in it."
   (if (matcher-invert matcher) (not selected) selected))
 
-(defun %ascii-run (regexp)
-  "The scan for REGEXP if it matches a run of ASCII characters of a set, and
-nothing else, or NIL."
+(defun %scanned-run (regexp)
+  "The scan for REGEXP if it matches a run of characters of a set, and nothing
+else, or NIL."
   (let ((run (build-charset-run regexp +newline+)))
     (and run
-         (not (cr-utf8-syntax run))
-         (member (cr-kind run) '(:range :range2 :pos-lut))
+         (or (cr-utf8-syntax run)
+             (member (cr-kind run) '(:range :range2 :pos-lut)))
          run)))
+
+(declaim (inline %run-start %run-end))
+(defun %run-start (run sap from end)
+  "Where the first character from FROM that is in the set of RUN is, or -1."
+  (declare (type fixnum from end))
+  (if (cr-utf8-syntax run)
+      (simd-find-utf8-run-start-sap sap from end run)
+      (simd-find-charset-run-start-sap sap from end run)))
+
+(defun %run-end (run sap from end)
+  "Where the run of RUN that goes on from FROM ends."
+  (declare (type fixnum from end))
+  (if (cr-utf8-syntax run)
+      (simd-find-utf8-run-end-sap sap from end run)
+      (simd-find-charset-run-end-sap sap from end run)))
 
 (defun %write-run-matches (matcher out sap start end number separator)
   "As %WRITE-MATCHES, for a matcher that finds its matches by scanning."
@@ -501,13 +516,11 @@ nothing else, or NIL."
                        ((= separator (char-code #\:)) (colors-ms colors))
                        (t (colors-mc colors)))))
     (declare (type charset-run run))
-    (loop for at of-type fixnum = (simd-find-charset-run-start-sap
-                                   sap start end run)
-            then (simd-find-charset-run-start-sap sap to end run)
+    (loop for at of-type fixnum = (%run-start run sap start end)
+            then (%run-start run sap to end)
           for to of-type fixnum = (if (minusp at)
                                       (return)
-                                      (simd-find-charset-run-end-sap
-                                       sap (1+ at) end run))
+                                      (%run-end run sap at end))
           do (%write-head matcher out at number separator t)
              (%sgr-start out colors params)
              (output-bytes out sap at to)

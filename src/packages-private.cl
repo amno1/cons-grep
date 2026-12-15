@@ -64,6 +64,8 @@
    #:cr-utf8-syntax
    #:simd-find-charset-run-start-sap
    #:simd-find-charset-run-end-sap
+   #:simd-find-utf8-run-start-sap
+   #:simd-find-utf8-run-end-sap
    #:simd-find-u8-sap-backward)
   (:import-from #:conslib.common
    #:%read

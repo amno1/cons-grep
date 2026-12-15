@@ -106,6 +106,15 @@ for LC_ALL in C C.UTF-8; do
     done
     check -o --color=always -E '[a-c]+' runs
     check -oz -E '[a-z]+' runs
+    # and so are runs of UTF-8 characters, whole, and not those that are not
+    for pattern in '\w+' '\W+' '\s+' '\S+' '[[:alpha:]]+' '[[:upper:]]+'; do
+        for opts in -o -on -ob -oi --color=always; do
+            check $opts -E "$pattern" runs classes uni
+        done
+        for opts in -o -on -ob; do
+            check $opts -E "$pattern" runs-bad
+        done
+    done
     # empty lines first, last, in runs, and across the ends of buffers
     [ -f blanks ] || {
         printf '\na\n\n\nb\n\n' > blanks
