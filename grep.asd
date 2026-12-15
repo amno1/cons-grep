@@ -64,21 +64,31 @@
                              (src "parallel")
                              (src "api")))))
 
+(defsystem :grep/repl
+  :description "grep program, as a function; no command line"
+  :author "Arthur Miller <arthur.miller@live.com>"
+  :licence "GPLv3.0"
+  :version "0.1.0"
+  :depends-on (:grep/api "conslib-common" "conslib-io" "cons-rg")
+  :components ((:module "src"
+                :serial t
+                :components ((src "packages")
+                             (src "options")
+                             (src "walk")
+                             (src "queue")
+                             (src "driver")
+                             (src "repl")))))
+
 (defsystem :grep
   :description "grep program"
   :author "Arthur Miller <arthur.miller@live.com>"
   :licence "GPLv3.0"
   :version "0.1.0"
-  :depends-on (:grep/api "conslib-common" "cons-rg")
+  :depends-on (:grep/repl "conslib-common" "conslib-cli" "cons-rg")
   :build-operation program-op
   :build-pathname "bin/grep"
   :entry-point "grep::main"
   :components ((:module "src"
                 :serial t
-                :components ((src "packages")
-                             (src "cli-options")
-                             (src "walk")
-                             (src "queue")
-                             (src "driver")
-                             (src "repl")
+                :components ((src "cli-options")
                              (src "main")))))

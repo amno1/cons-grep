@@ -51,14 +51,15 @@ $ seq 10 | grep -B1 -A1 5
 
 ## Use from the REPL
 
-`grep:grep` is the command as a function, like the functions of `shellutils`:
-it takes the pattern and the files, the keywords are the long options of the
-command, and the lines are written to `:stream`, which is `*standard-output*`
-unless you say. It returns the exit status. `grep:grep-string` works on a
-string and returns the lines.
+The system `grep/repl` has no command line and does not load what only the
+command needs. `grep:grep` is the command as a function, like the functions of
+`shellutils`. It takes the pattern and the files, the keywords are the long
+options of the command, and the lines are written to `:stream`, which is
+`*standard-output*` unless you say. It returns the exit status.
+`grep:grep-string` works on a string and returns the lines.
 
 ```lisp
-(asdf:load-system :grep)
+(asdf:load-system "grep/repl")
 
 ;; The lines of a string that contain a pattern, and their numbers
 (grep:grep-string "an" (format nil "apple~%banana~%cherry~%"))
