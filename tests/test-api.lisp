@@ -125,6 +125,26 @@ b") '(("b") (2)))
   (when (probe-file *one*) (delete-file *one*))
   (when (probe-file *two*) (delete-file *two*)))
 
+(let* ((tmp (or (sb-ext:posix-getenv "TMPDIR") "/tmp"))
+       (dir (sb-ext:parse-native-namestring
+             (format nil "~a/grep-test-~d/" tmp (random 1000000))))
+       (pats (merge-pathnames (sb-ext:parse-native-namestring "p[1].txt") dir))
+       (in (merge-pathnames "in.txt" dir))
+       (*default-pathname-defaults* dir))
+  (ensure-directories-exist dir)
+  (with-open-file (out pats :direction :output :if-exists :supersede)
+    (write-line "two" out))
+  (with-open-file (out in :direction :output :if-exists :supersede)
+    (write-line "one" out)
+    (write-line "two" out))
+  (check "pattern file from the Lisp default directory"
+         (with-output-to-string (s)
+           (grep:grep nil "in.txt" :file "p[1].txt" :stream s))
+         (lines "two"))
+  (delete-file pats)
+  (delete-file in)
+  (sb-ext:delete-directory dir))
+
 (format t "~d checks, ~d failed~%" *checks* *failed*)
 (sb-ext:exit :code (if (zerop *failed*) 0 1))
 

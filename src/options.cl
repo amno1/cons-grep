@@ -25,6 +25,21 @@
 
 (declaim (optimize (speed 3) (safety 1)))
 
+(defun %resolve-name (name)
+  "The file NAME as the operating system should open it.  A relative name
+is taken from *DEFAULT-PATHNAME-DEFAULTS*, as Lisp does, since a REPL may
+run in another directory than the process.  \"-\" and other things than
+strings stay as they are."
+  (if (and (stringp name) (plusp (length name)) (string/= name "-"))
+      (sb-ext:native-namestring
+       (merge-pathnames (sb-ext:parse-native-namestring name)))
+      name))
+
+(defun %pathname (name)
+  "The pathname of the file NAME, whatever characters it has, in the Lisp
+default directory when it is relative."
+  (merge-pathnames (sb-ext:parse-native-namestring name)))
+
 (defun %file-string (file)
   "What FILE holds, one character for each byte; - is standard input."
   ;; The argument is a string of any kind.
@@ -33,7 +48,7 @@
       (with-open-stream
           (in (if (string= file "-")
                   (sb-sys:make-fd-stream 0 :external-format :latin-1)
-                  (open file :external-format :latin-1)))
+                  (open (%pathname file) :external-format :latin-1)))
         (let ((buffer (make-string 65536)))
           (with-output-to-string (s)
             (loop for n = (read-sequence buffer in)
@@ -101,7 +116,7 @@
   "Add an --exclude for each line of FILE."
   ;; The argument is a string of any kind.
   (declare (sb-ext:muffle-conditions sb-ext:compiler-note))
-  (unless (or (string= file "-") (probe-file (sb-ext:parse-native-namestring file)))
+  (unless (or (string= file "-") (probe-file (%pathname file)))
     (usage-failure "~a: No such file or directory" file))
   (dolist (line (split-string (%file-string file) #\Newline t))
     (let ((glob (string-right-trim '(#\Space #\Tab #\Return) line)))
