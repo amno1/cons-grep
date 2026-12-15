@@ -144,9 +144,9 @@
     (#\D (setf (config-devices config) (%devices value)))
     (:no-ignore-case (setf (config-case-fold config) nil))
     (:binary-files (setf (config-text config) (%binary-files value)))
-    ;; Linux has no carriage returns to keep, and what is read from a pipe
-    ;; is written as soon as it has been searched
-    ((#\U :line-buffered) nil)))
+    (:line-buffered (setf (config-line-buffered config) t))
+    ;; Linux has no carriage returns to keep
+    (#\U nil)))
 
 (defun %apply-output-option (config key value)
   (case key

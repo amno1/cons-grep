@@ -586,6 +586,8 @@ SEPARATOR is a colon for a selected line."
            (output-byte out (output-eol out)))
           ((%matchingp matcher selected)
            (%write-matches matcher out sap start end number separator))))
+  (when (output-line-buffered out)
+    (output-flush out))
   (setf (matcher-printed matcher)
         (the fixnum (+ (matcher-base matcher) end 1))))
 

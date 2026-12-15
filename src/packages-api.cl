@@ -108,6 +108,8 @@
    #:config-group-separator
    #:config-null-names
    #:config-null-data
+   #:config-line-buffered
+   #:output-line-buffered
    #:config-initial-tab
    #:config-skip-directories
    #:config-devices

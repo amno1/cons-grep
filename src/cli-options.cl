@@ -123,7 +123,7 @@ With no FILE, or when FILE is -, read standard input.
   -H, --with-filename       print file name with output lines
   -h, --no-filename         suppress the file name prefix on output
       --binary-files=TYPE   binary files are binary, text or without-match
-      --line-buffered       write output as lines are found
+      --line-buffered       write each selected line at once
   -Z, --null                write a NUL byte after a file name
   -z, --null-data           a data line ends in a NUL byte, not a newline
   -T, --initial-tab         line up the text of lines with a tab

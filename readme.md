@@ -110,8 +110,10 @@ It returns the exit status. `grep:grep-string` works on a string and returns the
 - A malformed interval such as `a{x` is an error, not literal text.
 - With a NUL byte in the middle of a file, GNU may print a few more lines
   before saying that the file is binary.
-- `--line-buffered` and `-U` are accepted and change nothing: output is written
-  as input is read, and there are no carriage returns to keep.
+- `-U` is accepted and changes nothing: there are no carriage returns to
+  keep.
+- Output is written after each read of the input, even without
+  `--line-buffered`, which makes it one write for each selected line.
 
 ## From Lisp
 

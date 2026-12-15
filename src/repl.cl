@@ -67,6 +67,7 @@ configuration and a function that applies the option KEY with the value."
                                 no-messages files-with-matches
                                 files-without-match line-number byte-offset
                                 with-filename no-filename label null null-data
+                                line-buffered
                                 initial-tab before-context after-context
                                 context text binary-files directories devices
                                 recursive dereference-recursive include
@@ -124,6 +125,7 @@ COLOR is true, or a string that says when.  A usage error is a USAGE-ERROR."
                  (option label :label)
                  (flag null #\Z)
                  (flag null-data #\z)
+                 (flag line-buffered :line-buffered)
                  (flag initial-tab #\T)
                  (option before-context #\B)
                  (option after-context #\A)

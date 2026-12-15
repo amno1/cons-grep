@@ -357,6 +357,9 @@ for LC_ALL in C C.UTF-8; do
         check -F $opts a zdata
     done
     check -z -e one -e three zdata2
+    for opts in --line-buffered '--line-buffered -n' '--line-buffered -c' '--line-buffered -o' '--line-buffered -A1' '--line-buffered -v'; do
+        check $opts 'a' text uni bin
+    done
     check -zc foo zbig
     check -zn 'foo77 ' zbig
     GREP_THREADS=4

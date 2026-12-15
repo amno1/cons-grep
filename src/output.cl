@@ -34,7 +34,9 @@
   (fill 0 :type fixnum)
   ;; the byte that ends a line.  If it is NUL, the lines are given with NUL
   ;; and newline swapped, and are swapped back as they are added.
-  (eol 10 :type (unsigned-byte 8)))
+  (eol 10 :type (unsigned-byte 8))
+  ;; each line is written as soon as it is added
+  (line-buffered nil :type boolean))
 
 (defun %write-all (fd sap n)
   (let ((err (full-write fd sap n)))
