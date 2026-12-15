@@ -105,6 +105,7 @@ not collected into one line."
         (matcher-line matcher) 1
         (matcher-selected matcher) 0
         (matcher-binary matcher) nil
+        (matcher-unwritten matcher) nil
         (matcher-base matcher) 0
         (matcher-printed matcher) -1
         (matcher-pending matcher) 0
@@ -174,7 +175,8 @@ lines selected, and true if the data held a NUL byte."
     (if size
         (%grep-parallel matcher out fd size threads)
         (%grep-stream matcher out fd)))
-  (values (matcher-selected matcher) (matcher-binary matcher)))
+  (values (matcher-selected matcher)
+          (or (matcher-binary matcher) (matcher-unwritten matcher))))
 
 ;;; From Lisp
 

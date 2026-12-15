@@ -106,6 +106,17 @@ for LC_ALL in C C.UTF-8; do
     done
     check -o --color=always -E '[a-c]+' runs
     check -oz -E '[a-z]+' runs
+    # a line that is not UTF-8 is left out, and the file is said to be binary
+    printf 'ok line\nbad \377 here abc\nlater abc\n' > mid
+    printf 'a\377b \351 c\n' > bytes
+    for opts in '-E abc' '-n -E abc' '-m1 -E [a-z]+' '--color=always -E abc' \
+                '-c -E abc' '-l -E abc' '-q -E abc' '-o -w -E [a-z]+' \
+                '-v -E zzz' '-E ok|abc' '-w -E abc' '-x -E ok.line' \
+                '-b -E abc' '-H -E abc' '-I -E abc' '-a -E abc' \
+                '-nb -o -E abc' '-ov -E abc' '-o -E \w+'; do
+        check $opts mid
+        check $opts bytes
+    done
     # and so are runs of UTF-8 characters, whole, and not those that are not
     for pattern in '\w+' '\W+' '\s+' '\S+' '[[:alpha:]]+' '[[:upper:]]+'; do
         for opts in -o -on -ob -oi --color=always; do

@@ -59,6 +59,8 @@
    #:simd-count-empty-lines-sap
    #:make-line-counter
    #:build-charset-run
+   #:utf8-valid-sap-p
+   #:utf8-cont-p
    #:charset-run
    #:cr-kind
    #:cr-utf8-syntax

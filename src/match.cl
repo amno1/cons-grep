@@ -94,6 +94,8 @@
   (line 1 :type fixnum)
   (selected 0 :type fixnum)
   (binary nil :type boolean)
+  ;; a line, or match, that is not UTF-8 was left out of what was written
+  (unwritten nil :type boolean)
   ;; offsets in the file: of the buffer, and past the last line written
   (base 0 :type fixnum)
   (printed -1 :type fixnum)
@@ -287,20 +289,40 @@ regexps of DIALECT, or strings to be taken as they are if FIXED."
 
 ;;; Where a match is
 
+(defun %character-before (matcher sap beg at)
+  "The character that ends at AT, which is more than BEG, or -1 if what ends
+there is not a UTF-8 character."
+  (declare (type fixnum beg at))
+  (let ((byte (sb-sys:sap-ref-8 sap (1- at))))
+    (if (or (< byte 128) (not (matcher-utf8 matcher)))
+        byte
+        (let ((from (1- at)))
+          (declare (type fixnum from))
+          (loop while (and (> from (max beg (- at 4)))
+                           (utf8-cont-p (sb-sys:sap-ref-8 sap from)))
+                do (decf from))
+          (multiple-value-bind (code next) (utf8-decode-sap sap from at)
+            (if (and (= next at) (> next (1+ from)))
+                code
+                -1))))))
+
 (declaim (inline %word-before-p))
 (defun %word-before-p (matcher sap beg at)
   (declare (type fixnum beg at))
   (and (> at beg)
-       (word-code-p (sap-prev-codepoint sap at beg (matcher-utf8 matcher))
+       (word-code-p (%character-before matcher sap beg at)
                     (matcher-utf8 matcher))))
 
 (defun %character-at (matcher sap at end)
-  "Return the character at AT, and where the next one begins."
+  "Return the character at AT, or -1 if there is not a UTF-8 character, and
+where the next one begins."
   (declare (type fixnum at end))
   (let ((byte (sb-sys:sap-ref-8 sap at)))
     (if (or (< byte 128) (not (matcher-utf8 matcher)))
         (values byte (1+ at))
-        (utf8-decode-sap sap at end))))
+        (multiple-value-bind (code next) (utf8-decode-sap sap at end)
+          (declare (type fixnum next))
+          (values (if (= next (1+ at)) -1 code) next)))))
 
 (declaim (inline %word-after-p))
 (defun %word-after-p (matcher sap at end)
@@ -527,6 +549,18 @@ else, or NIL."
              (%sgr-stop out colors params)
              (output-byte out (output-eol out)))))
 
+(declaim (inline %encoding-error-p))
+(defun %encoding-error-p (matcher sap start end)
+  "True if SAP[START..END), about to be written, is not UTF-8, in which case
+it is left out, as in GNU grep, which says in the end that the file is binary."
+  (declare (type fixnum start end))
+  (when (and (not (eq (matcher-text matcher) :text))
+             (matcher-utf8 matcher)
+             (not (utf8-valid-sap-p sap start end)))
+    (when (eq (matcher-text matcher) :binary)
+      (setf (matcher-unwritten matcher) t))
+    t))
+
 (defun %write-matches (matcher out sap start end number separator)
   "Write each match in the line SAP[START..END) on a line of its own."
   (declare (type fixnum start end number)
@@ -546,7 +580,9 @@ else, or NIL."
                (unless at
                  (return))
                (setf to (the fixnum to))
-               (cond ((> to at)
+               (cond ((and (> to at) (%encoding-error-p matcher sap at to))
+                      (setf from to))
+                     ((> to at)
                       (%write-head matcher out at number separator t)
                       (%sgr-start out colors params)
                       (output-bytes out sap at to)
@@ -624,9 +660,19 @@ line is written as it is."
 
 (defun %write-line (matcher out sap start end number separator)
   "Write the line SAP[START..END), numbered NUMBER, or its matches with -o.
-SEPARATOR is a colon for a selected line."
+SEPARATOR is a colon for a selected line.  Return false if the line was left
+out, being binary."
   (declare (type fixnum start end number)
            (type (unsigned-byte 8) separator))
+  (when (and (not (matcher-only matcher))
+             (%encoding-error-p matcher sap start end))
+    ;; GNU spends the context that is to follow on this line, and does not
+    ;; see a gap before the next selected line of the same run
+    (setf (matcher-pending matcher) 0)
+    (when (= separator (char-code #\:))
+      (setf (matcher-printed matcher)
+            (the fixnum (+ (matcher-base matcher) end 1))))
+    (return-from %write-line nil))
   (let ((selected (= separator (char-code #\:))))
     (cond ((and (not (matcher-only matcher)) (%plain-line-p matcher))
            (output-plain-line out (matcher-name-bytes matcher) separator
@@ -643,7 +689,8 @@ SEPARATOR is a colon for a selected line."
   (when (output-line-buffered out)
     (output-flush out))
   (setf (matcher-printed matcher)
-        (the fixnum (+ (matcher-base matcher) end 1))))
+        (the fixnum (+ (matcher-base matcher) end 1)))
+  t)
 
 (defun %lines-back (matcher sap start count)
   "Return where the line begins that is up to COUNT unwritten lines before
@@ -716,9 +763,10 @@ has been selected, and neither lines nor their number are to be written."
   (unless (%mutedp matcher)
     (when (matcher-context matcher)
       (%write-before matcher out sap start))
-    (%write-line matcher out sap start end (matcher-line matcher)
-                 (char-code #\:))
-    (setf (matcher-pending matcher) (matcher-after matcher))))
+    ;; a line that was left out is not followed by context
+    (when (%write-line matcher out sap start end (matcher-line matcher)
+                       (char-code #\:))
+      (setf (matcher-pending matcher) (matcher-after matcher)))))
 
 (defun %trailing (matcher out sap start end)
   "Write the line SAP[START..END) if it is context after a selected one."

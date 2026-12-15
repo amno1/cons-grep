@@ -209,9 +209,12 @@ the file is read."
                       (output-fill written)))))
     (when (matcher-binary found)
       (setf (matcher-binary matcher) t))
+    (when (matcher-unwritten found)
+      (setf (matcher-unwritten matcher) t))
     (setf (output-fill written) 0
           (matcher-selected found) 0
-          (matcher-binary found) nil)))
+          (matcher-binary found) nil
+          (matcher-unwritten found) nil)))
 
 (defun %search-batch (parts used fd line threads)
   "Read and search the first USED of PARTS, whose lines are numbered from LINE
