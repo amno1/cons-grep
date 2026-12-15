@@ -37,6 +37,16 @@
       (string-downcase (symbol-name x))
       (princ-to-string x)))
 
+(defun %resolve-name (name)
+  "The file NAME as the operating system should open it.  A relative name
+is taken from *DEFAULT-PATHNAME-DEFAULTS*, as Lisp does, since a REPL may
+run in another directory than the process.  \"-\" and other things than
+strings stay as they are."
+  (if (and (stringp name) (plusp (length name)) (string/= name "-"))
+      (sb-ext:native-namestring
+       (merge-pathnames (sb-ext:parse-native-namestring name)))
+      name))
+
 (defun %repl-config (pattern files options)
   "The configuration for GREP.  OPTIONS is a function of two arguments, the
 configuration and a function that applies the option KEY with the value."
@@ -57,7 +67,8 @@ configuration and a function that applies the option KEY with the value."
         (unless (config-after config)
           (setf (config-after config) digits))))
     (setf (config-files config)
-          (or (%items files) (list (if (config-recurse config) nil "-"))))
+          (or (mapcar #'%resolve-name (%items files))
+              (list (if (config-recurse config) nil "-"))))
     config))
 
 (defun grep:grep (pattern files &key basic-regexp extended-regexp fixed-strings
