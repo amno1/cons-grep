@@ -66,6 +66,7 @@
     ("group-separator" :required :group-separator)
     ("no-group-separator" :no-group-separator)
     ("null" #\Z)
+    ("null-data" #\z)
     ("initial-tab" #\T)
     ("directories" :required #\d)
     ("devices" :required #\D)
@@ -73,7 +74,7 @@
     ("version" :version)))
 
 (defparameter *short-options*
-  "GEFe:f:d:D:iyvcnwxorRbqslLm:B:A:C:aIHhVUZT0123456789")
+  "GEFe:f:d:D:iyvcnwxorRbqslLm:B:A:C:aIHhVUZzT0123456789")
 
 (defun print-help (&optional (stream *standard-output*))
   "Write the --help text to STREAM."
@@ -124,6 +125,7 @@ With no FILE, or when FILE is -, read standard input.
       --binary-files=TYPE   binary files are binary, text or without-match
       --line-buffered       write output as lines are found
   -Z, --null                write a NUL byte after a file name
+  -z, --null-data           a data line ends in a NUL byte, not a newline
   -T, --initial-tab         line up the text of lines with a tab
   -U, --binary              keep carriage returns, as is done anyway
       --help                display this help and exit

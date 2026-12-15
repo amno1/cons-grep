@@ -107,6 +107,7 @@
    #:config-label
    #:config-group-separator
    #:config-null-names
+   #:config-null-data
    #:config-initial-tab
    #:config-skip-directories
    #:config-devices
@@ -133,6 +134,8 @@
    #:matcher-colors
    #:matcher-initial-tab
    #:matcher-null-names
+   #:matcher-null-data
+   #:output-eol
    #:matcher-group-separator
    #:grep-fd
    #:clone-matcher

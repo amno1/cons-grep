@@ -91,8 +91,11 @@ not collected into one line."
            (type fixnum fill n)
            ;; a SAP is boxed to be passed on, once for each read
            (sb-ext:muffle-conditions sb-ext:compiler-note))
-  (sb-sys:with-pinned-objects (buffer)
-    (%check-nul matcher (sb-sys:vector-sap buffer) fill (+ fill n))))
+  (if (matcher-null-data matcher)
+      ;; the lines end in NUL: search them as if that were the newline
+      (swap-nul-newline buffer fill (+ fill n))
+      (sb-sys:with-pinned-objects (buffer)
+        (%check-nul matcher (sb-sys:vector-sap buffer) fill (+ fill n)))))
 
 (defun %start-file (matcher name)
   "Make MATCHER ready for a new file, called NAME in what is written."
@@ -110,6 +113,7 @@ not collected into one line."
 (defun %splittablep (matcher)
   "True if the blocks of a file can be searched apart."
   (and (not (matcher-context matcher))
+       (not (matcher-null-data matcher))
        (= (matcher-max-count matcher) most-positive-fixnum)
        (not (eq (matcher-text matcher) :without-match))))
 

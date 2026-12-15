@@ -71,6 +71,8 @@
   (label nil :type (or null string))
   (group-separator "--" :type (or null string))
   (null-names nil :type boolean)
+  ;; -z: the lines end in a NUL byte, not a newline
+  (null-data nil :type boolean)
   (initial-tab nil :type boolean)
   ;; -d skip, and -D, which when nil reads the devices that are named only
   (skip-directories nil :type boolean)

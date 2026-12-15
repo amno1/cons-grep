@@ -31,7 +31,10 @@
   (fd 1 :type fixnum)
   (buffer (make-array +buffer-size+ :element-type '(unsigned-byte 8))
    :type ub8-vector)
-  (fill 0 :type fixnum))
+  (fill 0 :type fixnum)
+  ;; the byte that ends a line.  If it is NUL, the lines are given with NUL
+  ;; and newline swapped, and are swapped back as they are added.
+  (eol 10 :type (unsigned-byte 8)))
 
 (defun %write-all (fd sap n)
   (let ((err (full-write fd sap n)))
@@ -102,7 +105,36 @@
                                     sb-alien:unsigned-long))
    to from n))
 
+(defun swap-nul-newline (buffer start end)
+  "Swap the NUL bytes and the newlines of BUFFER[START..END)."
+  (declare (type ub8-vector buffer)
+           (type fixnum start end)
+           (optimize (speed 3) (safety 0)))
+  (loop for i of-type fixnum from start below end
+        for b = (aref buffer i)
+        do (cond ((= b 0) (setf (aref buffer i) 10))
+                 ((= b 10) (setf (aref buffer i) 0)))))
+
+(declaim (ftype function %output-bytes))
+
 (defun output-bytes (out sap start end)
+  "Add SAP[START..END) to OUT, with NUL and newline swapped back if OUT ends
+its lines with NUL."
+  (declare (type sb-sys:system-area-pointer sap)
+           (type fixnum start end)
+           (sb-ext:muffle-conditions sb-ext:compiler-note))
+  (if (zerop (output-eol out))
+      (let ((room (length (output-buffer out))))
+        (loop for from of-type fixnum from start below end by room
+              for to of-type fixnum = (min end (+ from room))
+              ;; a piece is at most the buffer, so it ends up at its end
+              do (%output-bytes out sap from to)
+                 (swap-nul-newline (output-buffer out)
+                                   (- (output-fill out) (- to from))
+                                   (output-fill out))))
+      (%output-bytes out sap start end)))
+
+(defun %output-bytes (out sap start end)
   "Add SAP[START..END) to OUT."
   (declare (type sb-sys:system-area-pointer sap)
            (type fixnum start end)
@@ -292,7 +324,7 @@ the byte SEPARATOR."
          (output-decimal out number)
          (output-byte out separator))
        (output-bytes out sap start end)
-       (output-byte out 10))
+       (output-byte out (output-eol out)))
       (t
        (let ((buffer (output-buffer out))
              (at (output-fill out)))
@@ -319,7 +351,9 @@ the byte SEPARATOR."
                  (%copy-small (sb-sys:sap+ to at) from size)
                  (%copy-large (sb-sys:sap+ to at) from size))
              (incf at size)
-             (setf (aref buffer at) 10)
+             (when (zerop (output-eol out))
+               (swap-nul-newline buffer (- at size) at))
+             (setf (aref buffer at) (output-eol out))
              (setf (output-fill out) (the fixnum (1+ at))))))))))
 
 ;;; output.cl ends here

@@ -101,6 +101,7 @@
   (let ((matcher (%search-matcher config)))
     (setf (matcher-group-separator matcher) (config-group-separator config)
           (matcher-null-names matcher) (config-null-names config)
+          (matcher-null-data matcher) (config-null-data config)
           (matcher-initial-tab matcher) (config-initial-tab config))
     matcher))
 
@@ -324,6 +325,7 @@ OPERAND is NIL for the current directory, whose name is not written."
   (when (eq (job-kind job) :file)
     (let ((*job* job)
           (*walking* (job-walking job)))
+      (setf (output-eol (job-out job)) (if (config-null-data config) 0 10))
       (handler-case
           (setf (job-count job)
                 (%grep-file config matcher (job-out job) (job-path job)))
@@ -415,7 +417,8 @@ OPERAND is NIL for the current directory, whose name is not written."
     (return-from %search 1))
   (setf (config-threads config) (%threads))
   (let* ((matcher (%matcher config))
-         (out (make-output :fd (config-out-fd config)))
+         (out (make-output :fd (config-out-fd config)
+                           :eol (if (config-null-data config) 0 10)))
          (selected nil)
          (failed nil)
          (record (lambda (count)

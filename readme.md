@@ -1,14 +1,18 @@
 # grep
 
-Everything not listed here is meant to work as in GNU `grep`; anything else
-that differs is a bug. As in all programs here, `--help` ends with this
-project's bug address, `--version` names this port, and messages are in English
-and quote with `'…'` in every locale.
+## About
+
+A GNU `grep` clone for SBCL, on the cons-rg regexp library. Large files and
+directory trees are searched with several threads. `GREP_THREADS` sets how
+many; `GREP_DFA=0` or `scan` turns the lazy DFA off or always scans with it.
 
 For general information about the `grep` command see the [Wikipedia
 article](https://en.wikipedia.org/wiki/Grep). For usage see [the manual
 page](https://man7.org/linux/man-pages/man1/grep.1.html) installed on your
 system or the [GNU manual](https://www.gnu.org/software/grep/manual/grep.html).
+
+Everything not listed below is meant to work as in GNU `grep`; anything else not
+explicitly mentioned that differs is a bug.
 
 ## Examples
 
@@ -51,12 +55,8 @@ $ seq 10 | grep -B1 -A1 5
 
 ## Use from the REPL
 
-The system `grep/repl` has no command line and does not load what only the
-command needs. `grep:grep` is the command as a function, like the functions of
-`shellutils`. It takes the pattern and the files, the keywords are the long
-options of the command, and the lines are written to `:stream`, which is
-`*standard-output*` unless you say. It returns the exit status.
-`grep:grep-string` works on a string and returns the lines.
+The system `grep/repl` loads only what is needed from repl; the command-line
+functionality is not loaded. `grep:grep` is the command as a Lisp function:
 
 ```lisp
 (asdf:load-system "grep/repl")
@@ -85,7 +85,7 @@ options of the command, and the lines are written to `:stream`, which is
 ;; prints: 1
 ;; => 0
 
-;; Several files, and what is written goes where you want it
+;; Several files, write to a custom stream
 (with-output-to-string (s)
   (grep:grep "todo" '("a.txt" "b.txt") :ignore-case t :stream s))
 ;; => "a.txt:TODO: fix\nb.txt:todo later\n"
@@ -97,10 +97,16 @@ options of the command, and the lines are written to `:stream`, which is
 ;; prints: grep: nope.txt: No such file or directory
 ;; => 2
 ```
+As seen, it takes the pattern and the files, the long options of the command
+are passed in as keyword options, and the lines are written to `:stream`, which
+is by default `*standard-output*` unless you pass something else. 
+It returns the exit status. `grep:grep-string` works on a string and returns the lines.
 
 ## Differences from GNU
 
-- `-P` (Perl regexps) and `-z` (NUL-terminated lines) are not supported.
+- `-P` (Perl regexps) is not supported.
+- With `-z` a file is never binary, whatever it holds. The search runs on one
+  thread, whatever the size of the file.
 - `.` matches a byte that is not valid UTF-8, also in a UTF-8 locale.
 - A malformed interval such as `a{x` is an error, not literal text.
 - With a NUL byte in the middle of a file, GNU may print a few more lines
@@ -123,16 +129,16 @@ The system `grep/api` has no command line and no directory walk. Its
 `:invert-match`, `:word-regexp`, `:line-regexp` and `:fixed-strings`, as the
 options `-E -i -v -w -x -F`.
 
+## Requirements
+
+You will need `conslib`, `cons-rg` and `character-classes` next to
+it, in the same parent directory.
+
 ## Building
 
-This repository expects `conslib`, `cons-rg` and `character-classes` next to
-it, in the same parent directory. `make` builds `bin/grep`.
+`make` builds `bin/grep`.
 
-## About
-
-A GNU `grep` clone for SBCL, on the cons-rg regexp library. Large files and
-directory trees are searched with several threads. `GREP_THREADS` sets how
-many; `GREP_DFA=0` or `scan` turns the lazy DFA off or always scans with it.
+## Testing
 
 `tests/test-gnu.sh` compares output and exit status with GNU grep, and
 `tests/bench/bench.sh` times it against GNU grep and ripgrep.

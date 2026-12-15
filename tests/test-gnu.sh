@@ -19,6 +19,11 @@ awk 'BEGIN { for (i = 1; i <= 40000; i++)
 awk 'BEGIN { for (i = 1; i <= 30000; i++) printf "0123456789";
              print "needle"; print "tail" }' > long
 
+# NUL-terminated records, some holding newlines, and the last without its end
+printf 'a\nb\0c\0\0xay\0tail' > zdata
+printf 'one\ntwo\0three\0' > zdata2
+awk 'BEGIN { for (i = 0; i < 30000; i++) printf "line %d\nfoo%d bar%c", i, i % 1000, 0 }' > zbig
+
 # makes more DFA states than are kept, so the DFA gives up
 awk 'BEGIN { srand(1); for (i = 0; i < 20000; i++) { s = ""
                for (j = 0; j < 80; j++)
@@ -338,6 +343,20 @@ for LC_ALL in C C.UTF-8; do
         check $opts -F -e 'a.c' -e abc words text
         check $opts line big
     done
+
+    # -z: the lines end in NUL, and may hold newlines
+    for opts in -z -zc -zn -zv -zo -zb -zl -zL -zH '-zA1' '-zB1' '-zx' '-zw' \
+                -zi '-zm1' '-zcv' '-zZl'; do
+        check $opts 'a' zdata
+        check $opts '^b' zdata
+        check $opts 'a.b' zdata
+        check $opts 'c$' zdata zdata2
+        check -E $opts 'a|y' zdata
+        check -F $opts a zdata
+    done
+    check -z -e one -e three zdata2
+    check -zc foo zbig
+    check -zn 'foo77 ' zbig
 done
 
 echo "$passed checks passed, $failed failed"

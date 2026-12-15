@@ -76,6 +76,9 @@
   (width 0 :type (integer 0 32))
   ;; a file name is followed by a NUL byte
   (null-names nil :type boolean)
+  ;; the lines end in NUL.  The text is searched with NUL and newline
+  ;; swapped, so that a line is what ends in a newline, as everywhere else
+  (null-data nil :type boolean)
   ;; the regexps that tell where the longest match is, for those four
   (exact nil :type list)
   (exact-registers nil :type list)
@@ -494,7 +497,7 @@ is true if there is text to write after them."
                       (%sgr-start out colors params)
                       (output-bytes out sap at to)
                       (%sgr-stop out colors params)
-                      (output-byte out +newline+)
+                      (output-byte out (output-eol out))
                       (setf from to))
                      ((< at end)
                       (setf from (nth-value 1 (%character-at matcher sap
@@ -580,7 +583,7 @@ SEPARATOR is a colon for a selected line."
            (if (matcher-colors matcher)
                (%write-colored matcher out sap start end selected)
                (output-bytes out sap start end))
-           (output-byte out +newline+))
+           (output-byte out (output-eol out)))
           ((%matchingp matcher selected)
            (%write-matches matcher out sap start end number separator))))
   (setf (matcher-printed matcher)

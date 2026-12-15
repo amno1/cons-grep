@@ -138,6 +138,7 @@
     (:group-separator (setf (config-group-separator config) value))
     (:no-group-separator (setf (config-group-separator config) nil))
     (#\Z (setf (config-null-names config) t))
+    (#\z (setf (config-null-data config) t))
     (#\T (setf (config-initial-tab config) t))
     (#\d (%directories config value))
     (#\D (setf (config-devices config) (%devices value)))
