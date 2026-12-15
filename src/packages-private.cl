@@ -58,6 +58,12 @@
    #:simd-find-u8-sap-forward
    #:simd-count-empty-lines-sap
    #:make-line-counter
+   #:build-charset-run
+   #:charset-run
+   #:cr-kind
+   #:cr-utf8-syntax
+   #:simd-find-charset-run-start-sap
+   #:simd-find-charset-run-end-sap
    #:simd-find-u8-sap-backward)
   (:import-from #:conslib.common
    #:%read

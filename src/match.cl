@@ -36,6 +36,8 @@
   ;; what is known of the lines that match without searching them with a
   ;; regexp: that every line does, or the empty ones alone
   (shortcut nil :type (member nil :every :empty))
+  ;; with -o, a regexp that is a run of ASCII characters is found by scanning
+  (run nil :type (or null charset-run))
   ;; with -c, a function that counts the lines of a chunk that match the regexp
   (counter nil :type (or null function))
   (line-numbers nil :type boolean)
@@ -219,6 +221,10 @@ regexps of DIALECT, or strings to be taken as they are if FIXED."
                (%counting-only-p matcher))
       (setf (matcher-counter matcher)
             (make-line-counter (first regexps) +newline+)))
+    (when (and only (matcher-exact matcher) (null (rest (matcher-exact matcher)))
+               (not (or word whole fixed invert)))
+      (setf (matcher-run matcher)
+            (%ascii-run (first (matcher-exact matcher)))))
     (when (and regexps (null (rest regexps)) (not (matcher-shortcut matcher))
                (not (matcher-counter matcher)))
       (setf (matcher-set matcher) (make-regexp-string-set (first regexps))))
@@ -476,10 +482,45 @@ is true if there is text to write after them."
   "True if a line that is SELECTED, or not, has a match in it."
   (if (matcher-invert matcher) (not selected) selected))
 
+(defun %ascii-run (regexp)
+  "The scan for REGEXP if it matches a run of ASCII characters of a set, and
+nothing else, or NIL."
+  (let ((run (build-charset-run regexp +newline+)))
+    (and run
+         (not (cr-utf8-syntax run))
+         (member (cr-kind run) '(:range :range2 :pos-lut))
+         run)))
+
+(defun %write-run-matches (matcher out sap start end number separator)
+  "As %WRITE-MATCHES, for a matcher that finds its matches by scanning."
+  (declare (type fixnum start end number)
+           (type (unsigned-byte 8) separator))
+  (let* ((run (matcher-run matcher))
+         (colors (matcher-colors matcher))
+         (params (cond ((not colors) "")
+                       ((= separator (char-code #\:)) (colors-ms colors))
+                       (t (colors-mc colors)))))
+    (declare (type charset-run run))
+    (loop for at of-type fixnum = (simd-find-charset-run-start-sap
+                                   sap start end run)
+            then (simd-find-charset-run-start-sap sap to end run)
+          for to of-type fixnum = (if (minusp at)
+                                      (return)
+                                      (simd-find-charset-run-end-sap
+                                       sap (1+ at) end run))
+          do (%write-head matcher out at number separator t)
+             (%sgr-start out colors params)
+             (output-bytes out sap at to)
+             (%sgr-stop out colors params)
+             (output-byte out (output-eol out)))))
+
 (defun %write-matches (matcher out sap start end number separator)
   "Write each match in the line SAP[START..END) on a line of its own."
   (declare (type fixnum start end number)
            (type (unsigned-byte 8) separator))
+  (when (and (matcher-run matcher) (not (matcher-null-data matcher)))
+    (return-from %write-matches
+      (%write-run-matches matcher out sap start end number separator)))
   (let* ((from start)
          (colors (matcher-colors matcher))
          (params (cond ((not colors) "")

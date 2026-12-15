@@ -94,6 +94,18 @@ for LC_ALL in C C.UTF-8; do
     check -E -c '[[:digit:]]{4}' classes
     check -o '\w\+' classes
     check -o '\s\+' classes
+    # runs of ASCII characters are found by scanning
+    printf 'caf\303\251 abc123 xy z\nK\342\204\252 kk AB\n' > runs
+    printf 'caf\303\251 abc123 x\377y z\n' > runs-bad
+    for opts in -o -oi -on -ob -oH -ov '-o -x' '--color=always'; do
+        check $opts -E '[a-z]+' runs
+        check $opts -E '[0-9A-F]+' runs
+    done
+    for opts in -o -oi -on -ob; do
+        check $opts -E '[a-z]+' runs-bad
+    done
+    check -o --color=always -E '[a-c]+' runs
+    check -oz -E '[a-z]+' runs
     # empty lines first, last, in runs, and across the ends of buffers
     [ -f blanks ] || {
         printf '\na\n\n\nb\n\n' > blanks
