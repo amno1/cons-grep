@@ -112,8 +112,9 @@ It returns the exit status. `grep:grep-string` works on a string and returns the
   before saying that the file is binary.
 - `-U` is accepted and changes nothing: there are no carriage returns to
   keep.
-- Output is written after each read of the input, even without
-  `--line-buffered`, which makes it one write for each selected line.
+- Without `--line-buffered`, output is written after each read of the input,
+  not once a buffer is full as GNU grep does. With it, each selected line is
+  its own write.
 
 ## From Lisp
 
