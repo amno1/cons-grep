@@ -1,4 +1,4 @@
-;;; packages-api.cl
+;;; packages-private.cl
 ;;; Copyright (C) 2026  Arthur Miller
 
 ;;; This program is free software; you can redistribute it and/or modify
@@ -18,7 +18,7 @@
 
 (defpackage #:grep.api
   (:use #:cl)
-  (:import-from #:cons-rg
+  (:import-from #:cons-re
    #:ub8-vector
    #:compile-regexp
    #:invalid-regexp
@@ -146,4 +146,51 @@
    #:output-send
    #:output-size))
 
-;;; packages-api.cl ends here
+;;;
+
+;;; The package GREP.DRIVER is private: the code behind the command
+;;; and the REPL entry point.  Nothing is exported from it.
+
+(defpackage #:grep.driver
+  (:use #:cl #:grep.api)
+  (:import-from #:cons-re
+   #:compile-regexp
+   #:invalid-regexp)
+  (:import-from #:conslib.io
+   #:call-with-output-fd)
+  (:import-from #:conslib.pool
+   #:ncpus
+   #:run-parallel)
+  (:import-from #:conslib.common
+   #:%getenv
+   #:define-main
+   #:*program-name*
+   #:diag
+   #:with-cli-args
+   #:usage-failure
+   #:*signal-usage-errors*
+   #:utf8-locale-p
+   #:%open
+   #:%fnmatch
+   #:%isatty
+   #:%fdopendir
+   #:%readdir
+   #:%closedir
+   #:with-file-status
+   #:st-mode
+   #:st-dev
+   #:st-ino
+   #:+s-ifmt+
+   #:+s-ifdir+
+   #:+s-ifreg+
+   #:+s-iflnk+
+   #:split-string
+   #:%close
+   #:errno
+   #:strerror
+   #:with-help-and-version
+   #:*package-help-header*
+   #:*invocation-name*
+   #:print-version-info))
+
+;;; packages-private.cl ends here

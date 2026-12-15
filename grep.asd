@@ -32,14 +32,14 @@
                              (make-pathname
                               :directory '(:relative :up "character-classes"))
                              dir)))
-             (cons-rg (probe-file
+             (cons-re (probe-file
                        (merge-pathnames
-                        (make-pathname :directory '(:relative :up "cons-rg"))
+                        (make-pathname :directory '(:relative :up "cons-re"))
                         dir))))
         (when char-classes
           (pushnew char-classes asdf:*central-registry* :test #'equal))
-        (when cons-rg
-          (pushnew cons-rg asdf:*central-registry* :test #'equal))
+        (when cons-re
+          (pushnew cons-re asdf:*central-registry* :test #'equal))
         (pushnew common asdf:*central-registry* :test #'equal)))))
 
 (in-package :grep.system)
@@ -53,10 +53,10 @@
   :licence "GPLv3.0"
   :version "0.1.0"
   :depends-on ("sb-posix" "conslib-common" "conslib-io"
-               "conslib-pool" "cons-rg")
+               "conslib-pool" "cons-re")
   :components ((:module "src"
                 :serial t
-                :components ((src "packages-api")
+                :components ((src "packages-private")
                              (src "common")
                              (src "output")
                              (src "color")
@@ -69,7 +69,7 @@
   :author "Arthur Miller <arthur.miller@live.com>"
   :licence "GPLv3.0"
   :version "0.1.0"
-  :depends-on (:grep/api "conslib-common" "conslib-io" "cons-rg")
+  :depends-on (:grep/api "conslib-common" "conslib-io" "cons-re")
   :components ((:module "src"
                 :serial t
                 :components ((src "packages")
@@ -80,15 +80,23 @@
                              (src "repl")))))
 
 (defsystem :grep
+  :description "grep program, as a library; no command line"
+  :author "Arthur Miller <arthur.miller@live.com>"
+  :licence "GPLv3.0"
+  :version "0.1.0"
+  :depends-on (:grep/repl))
+
+(defsystem :grep/cli
   :description "grep program"
   :author "Arthur Miller <arthur.miller@live.com>"
   :licence "GPLv3.0"
   :version "0.1.0"
-  :depends-on (:grep/repl "conslib-common" "conslib-cli" "cons-rg")
+  :depends-on (:grep "conslib-common" "conslib-cli" "cons-re")
   :build-operation program-op
   :build-pathname "bin/grep"
-  :entry-point "grep::main"
+  :entry-point "grep.cli::main"
   :components ((:module "src"
                 :serial t
                 :components ((src "cli-options")
-                             (src "main")))))
+                             (src "main")
+                             (src "packages-cli")))))

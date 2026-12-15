@@ -20,7 +20,7 @@
 
 ;;; Code:
 
-(in-package :grep)
+(in-package :grep.driver)
 
 (declaim (optimize (speed 3) (safety 1)))
 

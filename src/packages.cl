@@ -16,56 +16,16 @@
 
 (in-package #:cl-user)
 
-(defpackage #:grep.cli
-  (:nicknames #:grep)
-  (:use #:cl #:grep.api)
-  (:import-from #:cons-rg
-   #:compile-regexp
-   #:invalid-regexp)
-  (:import-from #:conslib.io
-   #:call-with-output-fd)
-  (:import-from #:conslib.pool
-   #:ncpus
-   #:run-parallel)
-  (:import-from #:conslib.common
-   #:%getenv
-   #:define-main
-   #:*program-name*
-   #:diag
-   #:with-cli-args
-   #:usage-failure
-   #:*signal-usage-errors*
-   #:utf8-locale-p
-   #:%open
-   #:%fnmatch
-   #:%isatty
-   #:%fdopendir
-   #:%readdir
-   #:%closedir
-   #:with-file-status
-   #:st-mode
-   #:st-dev
-   #:st-ino
-   #:+s-ifmt+
-   #:+s-ifdir+
-   #:+s-ifreg+
-   #:+s-iflnk+
-   #:split-string
-   #:%close
-   #:errno
-   #:strerror
-   #:with-help-and-version
-   #:*package-help-header*
-   #:*invocation-name*
-   #:print-version-info)
+;;; The package GREP holds what a Lisp program needs, nothing else.
+(defpackage #:grep
+  (:use)
+  (:import-from #:grep.api #:grep-string)
+  (:import-from #:cons-re #:invalid-regexp)
+  (:import-from #:conslib.common #:usage-error)
   (:export
-   ;; Re-exported from grep.api
    #:grep
    #:grep-string
-   #:parse-cli-args
-   #:print-help
-   #:print-version
-   #:run
-   #:main))
+   #:invalid-regexp
+   #:usage-error))
 
 ;;; packages.cl ends here

@@ -16,11 +16,54 @@
 
 ;;; Commentary:
 
-;;; The command line: the options, --help and --version.
+;;; The command line: the options, --help and --version.  The options are
+;;; those of GNU grep, without -P:
+;;;   -E / --extended-regexp
+;;;   -G / --basic-regexp
+;;;   -F / --fixed-strings
+;;;   -e / --regexp=PATTERNS
+;;;   -f / --file=FILE
+;;;   -i / -y / --ignore-case
+;;;       --no-ignore-case
+;;;   -v / --invert-match
+;;;   -w / --word-regexp
+;;;   -x / --line-regexp
+;;;   -c / --count
+;;;       --color[=WHEN] / --colour[=WHEN]
+;;;   -L / --files-without-match
+;;;   -l / --files-with-matches
+;;;   -m / --max-count=NUM
+;;;   -o / --only-matching
+;;;   -q / --quiet / --silent
+;;;   -s / --no-messages
+;;;   -b / --byte-offset
+;;;   -H / --with-filename
+;;;   -h / --no-filename
+;;;       --label=LABEL
+;;;   -n / --line-number
+;;;       --line-buffered
+;;;   -T / --initial-tab
+;;;   -Z / --null
+;;;   -z / --null-data
+;;;   -A / --after-context=NUM
+;;;   -B / --before-context=NUM
+;;;   -C / -NUM / --context=NUM
+;;;       --group-separator=SEP / --no-group-separator
+;;;   -a / --text
+;;;       --binary-files=TYPE
+;;;   -I (as --binary-files=without-match)
+;;;   -U / --binary
+;;;   -d / --directories=ACTION
+;;;   -D / --devices=ACTION
+;;;   -r / --recursive
+;;;   -R / --dereference-recursive
+;;;       --include=GLOB / --exclude=GLOB / --exclude-dir=GLOB
+;;;       --exclude-from=FILE
+;;;       --help / -V / --version
 
 ;;; Code:
 
-(in-package :grep)
+(in-package :grep.driver)
 
 (declaim (optimize (speed 3) (safety 1)))
 

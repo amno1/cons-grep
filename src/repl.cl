@@ -21,7 +21,7 @@
 
 ;;; Code:
 
-(in-package :grep)
+(in-package :grep.driver)
 
 (declaim (optimize (speed 3) (safety 1)))
 
@@ -60,7 +60,7 @@ configuration and a function that applies the option KEY with the value."
           (or (%items files) (list (if (config-recurse config) nil "-"))))
     config))
 
-(defun grep (pattern files &key basic-regexp extended-regexp fixed-strings
+(defun grep:grep (pattern files &key basic-regexp extended-regexp fixed-strings
                                 regexp file ignore-case no-ignore-case
                                 invert-match word-regexp line-regexp count
                                 color max-count only-matching quiet

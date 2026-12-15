@@ -9,13 +9,13 @@ PROGRAM := bin/grep
 
 all: $(PROGRAM)
 
-$(PROGRAM): grep.asd $(wildcard src/*.cl ../conslib/*.asd ../conslib/src/*.cl ../cons-rg/*.asd ../cons-rg/src/*.cl)
+$(PROGRAM): grep.asd $(wildcard src/*.cl ../conslib/*.asd ../conslib/src/*.cl ../cons-re/*.asd ../cons-re/src/*.cl)
 	@mkdir -p bin
 	rm -f $(PROGRAM)
 	$(LISP) $(LISPFLAGS) \
 		--eval '(require :asdf)' \
 		--eval '(push (uiop:getcwd) asdf:*central-registry*)' \
-		--eval '(asdf:make "grep")'
+		--eval '(asdf:make "grep/cli")'
 
 test: $(PROGRAM)
 	$(LISP) --script tests/test-api.lisp

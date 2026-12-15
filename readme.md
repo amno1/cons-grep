@@ -2,7 +2,7 @@
 
 ## About
 
-A GNU `grep` clone for SBCL, on the cons-rg regexp library. Large files and
+A GNU `grep` clone for SBCL, on the cons-re regexp library. Large files and
 directory trees are searched with several threads. `GREP_THREADS` sets how
 many; `GREP_DFA=0` or `scan` turns the lazy DFA off or always scans with it.
 
@@ -55,11 +55,12 @@ $ seq 10 | grep -B1 -A1 5
 
 ## Use from the REPL
 
-The system `grep/repl` loads only what is needed from repl; the command-line
-functionality is not loaded. `grep:grep` is the command as a Lisp function:
+The system `grep` is the library: it has no command line. The package `grep`
+exports `grep`, the command as a Lisp function, `grep-string`, and the
+conditions `invalid-regexp` and `usage-error`:
 
 ```lisp
-(asdf:load-system "grep/repl")
+(asdf:load-system "grep")
 
 ;; The lines of a string that contain a pattern, and their numbers
 (grep:grep-string "an" (format nil "apple~%banana~%cherry~%"))
@@ -126,14 +127,13 @@ a number, or for `:include`, `:exclude`, `:exclude-dir`, `:regexp` and `:file`
 a list of them. The pattern may be `nil` when `:regexp` or `:file` gives it.
 A bad option signals `conslib.common:usage-error`, and does not exit.
 
-The system `grep/api` has no command line and no directory walk. Its
-`grep.api:grep-string` takes `:extended-regexp`, `:ignore-case`,
+`grep:grep-string` takes `:extended-regexp`, `:ignore-case`,
 `:invert-match`, `:word-regexp`, `:line-regexp` and `:fixed-strings`, as the
 options `-E -i -v -w -x -F`.
 
 ## Requirements
 
-You will need `conslib`, `cons-rg` and `character-classes` next to
+You will need `conslib`, `cons-re` and `character-classes` next to
 it, in the same parent directory.
 
 ## Building
