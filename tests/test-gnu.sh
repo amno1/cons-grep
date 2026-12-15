@@ -117,6 +117,14 @@ for LC_ALL in C C.UTF-8; do
         check $opts mid
         check $opts bytes
     done
+    # a byte that is not UTF-8 is no character, but in a word for \b
+    printf '\377b ab\377b \377 a\n\303\251\377x \303\251x\nb\377 b\377a b-\377\n' > edge
+    for pattern in . '[^a]+' '\W+' '\w+' 'a.b' '^a.b' '.b' '\w{3,}' '^.*$' \
+                   '^[^,]*b' '\bb' '\<b' 'b\b' 'b\>' '\Bb' '\Bx' '\>'; do
+        for opts in -o -c -oi '-c -x'; do
+            check $opts -E "$pattern" bytes edge
+        done
+    done
     # and so are runs of UTF-8 characters, whole, and not those that are not
     for pattern in '\w+' '\W+' '\s+' '\S+' '[[:alpha:]]+' '[[:upper:]]+'; do
         for opts in -o -on -ob -oi --color=always; do
