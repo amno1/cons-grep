@@ -1,4 +1,4 @@
-;;;; grep.asd
+;;;; cons-grep.asd
 ;;;; Copyright (C) 2026  Arthur Miller
 
 ;;;; This program is free software; you can redistribute it and/or modify
@@ -17,8 +17,8 @@
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (require :sb-posix)
   (require :sb-simd)
-  (unless (find-package :grep.system)
-    (defpackage :grep.system
+  (unless (find-package :cons-grep.system)
+    (defpackage :cons-grep.system
       (:use :common-lisp :asdf)))
   (let ((this-file (or *load-truename* *compile-file-truename*)))
     (when this-file
@@ -42,12 +42,12 @@
           (pushnew cons-re asdf:*central-registry* :test #'equal))
         (pushnew common asdf:*central-registry* :test #'equal)))))
 
-(in-package :grep.system)
+(in-package :cons-grep.system)
 
 (defclass src (cl-source-file)
   ((type :initform "cl")))
 
-(defsystem :grep/api
+(defsystem :cons-grep/api
   :description "grep program (API)"
   :author "Arthur Miller <arthur.miller@live.com>"
   :licence "GPLv3.0"
@@ -64,12 +64,12 @@
                              (src "parallel")
                              (src "api")))))
 
-(defsystem :grep/repl
+(defsystem :cons-grep/repl
   :description "grep program, as a function; no command line"
   :author "Arthur Miller <arthur.miller@live.com>"
   :licence "GPLv3.0"
   :version "0.1.0"
-  :depends-on (:grep/api "conslib-common" "conslib-io" "cons-re")
+  :depends-on (:cons-grep/api "conslib-common" "conslib-io" "cons-re")
   :components ((:module "src"
                 :serial t
                 :components ((src "packages")
@@ -79,19 +79,19 @@
                              (src "driver")
                              (src "repl")))))
 
-(defsystem :grep
+(defsystem :cons-grep
   :description "grep program, as a library; no command line"
   :author "Arthur Miller <arthur.miller@live.com>"
   :licence "GPLv3.0"
   :version "0.1.0"
-  :depends-on (:grep/repl))
+  :depends-on (:cons-grep/repl))
 
-(defsystem :grep/cli
+(defsystem :cons-grep/cli
   :description "grep program"
   :author "Arthur Miller <arthur.miller@live.com>"
   :licence "GPLv3.0"
   :version "0.1.0"
-  :depends-on (:grep "conslib-common" "conslib-cli" "cons-re")
+  :depends-on (:cons-grep "conslib-common" "conslib-cli" "cons-re")
   :build-operation program-op
   :build-pathname "bin/grep"
   :entry-point "grep.cli::main"

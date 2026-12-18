@@ -1,8 +1,9 @@
-# grep
+# cons-grep
 
 ## About
 
-A GNU `grep` clone for SBCL, on the cons-re regexp library. Large files and
+A GNU `grep` clone for SBCL, on the cons-re regexp library. The project is
+called `cons-grep`; the program it builds is still `grep`. Large files and
 directory trees are searched with several threads. `GREP_THREADS` sets how
 many; `GREP_DFA=0` or `scan` turns the lazy DFA off or always scans with it.
 
@@ -60,7 +61,7 @@ exports `grep`, the command as a Lisp function, `grep-string`, and the
 conditions `invalid-regexp` and `usage-error`:
 
 ```lisp
-(asdf:load-system "grep")
+(asdf:load-system "cons-grep")
 
 ;; The lines of a string that contain a pattern, and their numbers
 (grep:grep-string "an" (format nil "apple~%banana~%cherry~%"))

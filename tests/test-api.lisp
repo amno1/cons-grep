@@ -12,7 +12,7 @@
 (let ((*compile-verbose* nil)
       (*load-verbose* nil)
       (*error-output* (make-broadcast-stream)))
-  (asdf:load-system "grep"))
+  (asdf:load-system "cons-grep"))
 
 (in-package :grep.api)
 
