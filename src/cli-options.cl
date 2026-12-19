@@ -179,7 +179,8 @@ Exit status is 0 if any line is selected, 1 otherwise, 2 on error.
 
 (defun print-version (&optional (stream *standard-output*))
   "Write the --version text to STREAM."
-  (print-version-info "grep" "Mike Haertel and others" stream "cons-grep"))
+  (print-version-info "grep" "Mike Haertel and others" stream "cons-grep"
+                      "GNU grep"))
 
 (defun parse-cli-args (argv)
   "Return the configuration that the arguments ARGV ask for."
