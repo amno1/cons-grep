@@ -409,20 +409,19 @@ in the line SAP[BEG..END), or NIL."
   "As %NEXT-OF for all the regexps: the first match, and the longest there."
   (if (matcher-set matcher)
       (%next-of matcher nil nil sap beg from end)
-      (let ((start nil)
-            (stop nil))
-        (declare (type (or null fixnum) start stop))
-        (loop for regexp in (matcher-exact matcher)
-              for registers in (matcher-exact-registers matcher)
-              do (multiple-value-bind (at to)
-                     (%next-of matcher regexp registers sap beg from end)
-                   (when (and at (or (not start) (< at start)
-                                     (and (= at start)
-                                          (> (the fixnum to)
-                                             (the fixnum stop)))))
-                     (setf start at
-                           stop to))))
-        (values start stop))))
+      (loop with start of-type (or null fixnum) = nil
+            with stop of-type (or null fixnum) = nil
+            for regexp in (matcher-exact matcher)
+            for registers in (matcher-exact-registers matcher)
+            do (multiple-value-bind (at to)
+                   (%next-of matcher regexp registers sap beg from end)
+                 (when (and at (or (not start) (< at start)
+                                   (and (= at start)
+                                        (> (the fixnum to)
+                                           (the fixnum stop)))))
+                   (setf start at
+                         stop to)))
+            finally (return (values start stop)))))
 
 (defun %dfa-verdict (matcher sap start end)
   "Show the DFA, if it does not scan, the long line SAP[START..END).  Return

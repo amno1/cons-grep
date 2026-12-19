@@ -109,20 +109,20 @@ in NUL alone."
 and where the next block begins."
   (declare (type simple-vector parts)
            (type fixnum position size))
-  (let ((used 0))
-    (loop while (and (< used (length parts)) (< position size))
-          do (let ((part (svref parts used))
-                   (end (if (>= (the fixnum (+ position +block-size+)) size)
-                            size
-                            (%line-end fd
-                                       (the fixnum
-                                            (+ position +block-size+ -1))
-                                       size scratch nul zdata))))
-               (setf (part-offset part) position
-                     (part-length part) (- end position)
-                     position end)
-               (incf used)))
-    (values used position)))
+  (loop with used = 0
+        while (and (< used (length parts)) (< position size))
+        do (let ((part (svref parts used))
+                 (end (if (>= (the fixnum (+ position +block-size+)) size)
+                          size
+                          (%line-end fd
+                                     (the fixnum
+                                          (+ position +block-size+ -1))
+                                     size scratch nul zdata))))
+             (setf (part-offset part) position
+                   (part-length part) (- end position)
+                   position end)
+             (incf used))
+        finally (return (values used position))))
 
 (defun %each-part (count threads function)
   "Call FUNCTION on each index below COUNT, in up to THREADS threads."
@@ -185,15 +185,15 @@ the file is read."
         (buffer (part-buffer part))
         (end (part-length part)))
     (sb-sys:with-pinned-objects (buffer)
-      (let ((sap (sb-sys:vector-sap buffer)))
-        (loop with start of-type fixnum = 0
-              while (< start end)
-              do (let ((stop (%step-end sap start end)))
-                   (%check-nul matcher sap start stop)
-                   (setf (matcher-base matcher) (+ (part-offset part) start))
-                   (%scan-lines matcher (part-out part)
-                                (sb-sys:sap+ sap start) 0 (- stop start))
-                   (setf start stop)))))))
+      (loop with sap = (sb-sys:vector-sap buffer)
+            with start of-type fixnum = 0
+            while (< start end)
+            do (let ((stop (%step-end sap start end)))
+                 (%check-nul matcher sap start stop)
+                 (setf (matcher-base matcher) (+ (part-offset part) start))
+                 (%scan-lines matcher (part-out part)
+                              (sb-sys:sap+ sap start) 0 (- stop start))
+                 (setf start stop))))))
 
 (defun %write-part (matcher out part)
   "Write what PART selected, unless the file is binary by now."
@@ -242,17 +242,17 @@ if they are.  Return the number of the line after them."
   "Give the matchers of all PARTS what the first has found out: the choice
 between the engine and the DFA, and the states of its DFAs."
   (declare (type simple-vector parts))
-  (let ((first (part-matcher (svref parts 0))))
-    (loop for i of-type fixnum from 1 below (length parts)
-          for matcher = (part-matcher (svref parts i))
-          do (setf (matcher-scan matcher) (matcher-scan first)
-                   (matcher-settled matcher) (matcher-settled first))
-             (setf (matcher-dfa matcher)
-                   (and (matcher-dfa first)
-                        (fork-line-dfa (matcher-dfa first)))
-                   (matcher-suffix matcher)
-                   (and (matcher-suffix first)
-                        (fork-suffix-check (matcher-suffix first)))))))
+  (loop with first = (part-matcher (svref parts 0))
+        for i of-type fixnum from 1 below (length parts)
+        for matcher = (part-matcher (svref parts i))
+        do (setf (matcher-scan matcher) (matcher-scan first)
+                 (matcher-settled matcher) (matcher-settled first))
+           (setf (matcher-dfa matcher)
+                 (and (matcher-dfa first)
+                      (fork-line-dfa (matcher-dfa first)))
+                 (matcher-suffix matcher)
+                 (and (matcher-suffix first)
+                      (fork-suffix-check (matcher-suffix first))))))
 
 (defun %grep-parallel (matcher out fd size threads)
   "As the loop of GREP-FD, for the SIZE bytes of the regular file FD."

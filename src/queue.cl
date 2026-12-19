@@ -163,8 +163,8 @@ state, one job at a time, in the order they were put."
              (declare (ignore sap)
                       (type fixnum tid actual))
              (cond ((plusp tid)
-                    (let ((state (funcall make-state)))
-                      (loop while (step-once state))))
+                    (loop with state = (funcall make-state)
+                          while (step-once state)))
                    (t
                     (when (= actual 1)
                       (let ((state (funcall make-state)))
