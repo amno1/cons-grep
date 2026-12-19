@@ -24,7 +24,7 @@
    #:invalid-regexp
    #:make-regexp-registers
    #:search-sap
-   #:match-sap
+   #:%match-sap
    #:sap-prev-codepoint
    #:word-code-p
    #:utf8-decode-sap

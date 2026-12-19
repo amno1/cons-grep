@@ -346,7 +346,7 @@ where the next one begins."
   (declare (type fixnum beg from end limit))
   (if (matcher-set matcher)
       (string-set-match (matcher-set matcher) sap from limit)
-      (match-sap regexp sap from beg end limit registers)))
+      (%match-sap regexp sap from beg end limit registers)))
 
 (declaim (ftype (function * (values (or null fixnum) (or null fixnum)
                                     &optional))
