@@ -134,12 +134,18 @@ options `-E -i -v -w -x -F`.
 
 ## Requirements
 
+Linux on x86-64 and SBCL. The AVX-512 code is used only with the sbcl-512 fork
+of SBCL; with stock SBCL the program uses AVX2, or plain code without it.
+
 You will need `conslib`, `cons-re` and `character-classes` next to
-it, in the same parent directory.
+it, in the same parent directory. The build finds them there.
 
 ## Building
 
-`make` builds `bin/grep`.
+`make` builds `bin/grep`, one file of about 70 MB that holds the SBCL runtime
+and needs nothing else installed. It uses `~/repos/sbcl-512/run-sbcl.sh` when
+that is there, and `sbcl` otherwise; `make LISP=/path/to/sbcl` picks another.
+`make clean` removes what was built.
 
 ## Testing
 
