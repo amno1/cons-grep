@@ -97,6 +97,7 @@
   :entry-point "grep.cli::main"
   :components ((:module "src"
                 :serial t
-                :components ((src "cli-options")
+                :components ((src "startup")
+                             (src "cli-options")
                              (src "main")
                              (src "packages-cli")))))
