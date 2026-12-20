@@ -139,6 +139,36 @@ the one that writes.")
           while next
           do (%write-job ring next emit))))
 
+(defun %new-ring (threads)
+  "A ring with room for the jobs of THREADS threads."
+  (let ((slots (* +jobs-per-thread+ threads)))
+    (make-ring :jobs (%make-jobs slots)
+               :room (sb-thread:make-semaphore :count slots))))
+
+(declaim (inline %step-once))
+(defun %step-once (ring perform emit state)
+  "Take one job from RING, perform it with STATE, and let the finished jobs be
+emitted.  Return the job, or nil if there are no more."
+  (declare (type function perform emit))
+  (let ((job (%take ring)))
+    (when job
+      (funcall perform job state)
+      (%finish ring job (lambda (next) (funcall emit next state))))
+    job))
+
+(defun %produce-jobs (ring threads actual produce make-state perform emit)
+  "Run PRODUCE on RING in the producing thread.  With one thread in all, the
+producer also does the jobs when the ring is full.  Then tell the other
+threads, THREADS of them, that there is no more work."
+  (declare (type function produce make-state perform emit)
+           (type fixnum actual))
+  (when (= actual 1)
+    (let ((state (funcall make-state)))
+      (setf (ring-alone ring)
+            (lambda () (%step-once ring perform emit state)))))
+  (unwind-protect (funcall produce ring)
+    (sb-thread:signal-semaphore (ring-work ring) threads)))
+
 (defun %run-queue (threads produce make-state perform emit)
   "Do the jobs that PRODUCE puts into a ring, in THREADS threads.
 
@@ -147,35 +177,21 @@ calls PERFORM on a job and that state.  EMIT is called on each job and a
 state, one job at a time, in the order they were put."
   (declare (type (integer 1 65536) threads)
            (type function produce make-state perform emit))
-  (let* ((slots (* +jobs-per-thread+ threads))
-         (ring (make-ring :jobs (%make-jobs slots)
-                          :room (sb-thread:make-semaphore :count slots))))
-    (flet ((step-once (state)
-             (let ((job (%take ring)))
-               (when job
-                 (funcall perform job state)
-                 (%finish ring job (lambda (next) (funcall emit next state))))
-               job)))
-      (multiple-value-bind (actual failure)
-          (run-parallel
-           (1+ threads)
-           (lambda (tid actual sap)
-             (declare (ignore sap)
-                      (type fixnum tid actual))
-             (cond ((plusp tid)
-                    (loop with state = (funcall make-state)
-                          while (step-once state)))
-                   (t
-                    (when (= actual 1)
-                      (let ((state (funcall make-state)))
-                        (setf (ring-alone ring)
-                              (lambda () (step-once state)))))
-                    (unwind-protect (funcall produce ring)
-                      (sb-thread:signal-semaphore (ring-work ring)
-                                                  threads))))))
-        (declare (ignore actual))
-        (let ((failed (or (ring-failure ring) failure)))
-          (when failed
-            (error "~a" failed)))))))
+  (let ((ring (%new-ring threads)))
+    (multiple-value-bind (actual failure)
+        (run-parallel
+         (1+ threads)
+         (lambda (tid actual sap)
+           (declare (ignore sap)
+                    (type fixnum tid actual))
+           (if (plusp tid)
+               (loop with state = (funcall make-state)
+                     while (%step-once ring perform emit state))
+               (%produce-jobs ring threads actual produce make-state
+                              perform emit))))
+      (declare (ignore actual))
+      (let ((failed (or (ring-failure ring) failure)))
+        (when failed
+          (error "~a" failed))))))
 
 ;;; queue.cl ends here
