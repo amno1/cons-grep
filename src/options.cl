@@ -30,6 +30,8 @@
 is taken from *DEFAULT-PATHNAME-DEFAULTS*, as Lisp does, since a REPL may
 run in another directory than the process.  \"-\" and other things than
 strings stay as they are."
+  ;; NAME may be any kind of string, so the comparison is a plain call.
+  (declare (notinline string/=))
   (if (and (stringp name) (plusp (length name)) (string/= name "-"))
       (sb-ext:native-namestring
        (merge-pathnames (sb-ext:parse-native-namestring name)))
