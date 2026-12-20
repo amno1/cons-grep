@@ -189,6 +189,80 @@ MAKE-MATCHER, and SPANS is true if the matches are written."
       (let ((others (and spans (remove "" strings :test #'string=))))
         (or others (list "")))))
 
+(defun %first-matcher (patterns dialect fixed case-fold utf8 invert
+                       line-numbers byte-offsets quiet max-count
+                       before after text word whole only colors)
+  "The matcher of MAKE-MATCHER before its shortcuts and engines are chosen,
+and its regexps.  The arguments are those of MAKE-MATCHER."
+  ;; many strings need no regexp
+  (let* ((patterns (if fixed
+                       (%fixed-strings patterns word whole
+                                       (or only (and colors (not quiet))))
+                       patterns))
+         (set (and fixed (make-string-set patterns :case-fold case-fold
+                                                   :utf8 utf8))))
+    (multiple-value-bind (matcher regexps)
+        (%matcher-without-dfa (cond (set nil)
+                                    (fixed (%fixed-patterns patterns))
+                                    (t patterns))
+                              dialect case-fold utf8 invert
+                              line-numbers byte-offsets quiet max-count
+                              before after text word whole only colors)
+      (setf (matcher-set matcher) set)
+      (values matcher regexps))))
+
+(defun %choose-shortcut (matcher regexps patterns fixed word whole)
+  "Set the shortcut of MATCHER, which has REGEXPS made from PATTERNS, as they
+were given to MAKE-MATCHER."
+  ;; the empty string may have been left out of the ones looked for
+  (setf (matcher-shortcut matcher)
+        (if (and fixed (not (or word whole))
+                 (member "" patterns :test #'string=))
+            :every
+            (%shortcut regexps word whole))))
+
+(defun %choose-counter (matcher regexps fixed word whole)
+  "Give MATCHER a line counter, if it only counts and has one regexp."
+  (when (and regexps (null (rest regexps)) (not (matcher-shortcut matcher))
+             (not word) (not whole) (not fixed)
+             (%counting-only-p matcher))
+    (setf (matcher-counter matcher)
+          (make-line-counter (first regexps) +newline+))))
+
+(defun %choose-run (matcher fixed word whole only invert)
+  "Give MATCHER a run of characters to scan for, if -o and one regexp is
+exactly such a run."
+  (when (and only (matcher-exact matcher) (null (rest (matcher-exact matcher)))
+             (not (or word whole fixed invert)))
+    (setf (matcher-run matcher)
+          (%scanned-run (first (matcher-exact matcher))))))
+
+(defun %choose-regexp-set (matcher regexps)
+  "Give MATCHER the strings that its one regexp is a choice among."
+  (when (and regexps (null (rest regexps)) (not (matcher-shortcut matcher))
+             (not (matcher-counter matcher)))
+    (setf (matcher-set matcher) (make-regexp-string-set (first regexps)))))
+
+(defun %choose-dfa (matcher regexps dfa)
+  "Give MATCHER a DFA for REGEXPS, as DFA tells, if nothing else is used to
+find the lines."
+  (multiple-value-bind (machine scan try)
+      (%dfa-use (and (not (matcher-shortcut matcher))
+                     (not (matcher-counter matcher))
+                     (not (matcher-set matcher))
+                     regexps)
+                dfa)
+    (when machine
+      (setf (matcher-dfa matcher) machine
+            (matcher-scan matcher) (and scan t)
+            (matcher-trial matcher) (and try (%make-trial))
+            (matcher-suffix matcher) (%suffix-use (first regexps))
+            (matcher-ending matcher) (%ending-use (first regexps)))
+      ;; reading back is not on trial against the engine
+      (when (matcher-ending matcher)
+        (setf (matcher-scan matcher) t
+              (matcher-trial matcher) nil)))))
+
 (defun make-matcher (patterns &key (dialect :bre) fixed case-fold (utf8 t) invert
                                    line-numbers byte-offsets quiet max-count
                                    before after (text :binary)
@@ -196,56 +270,14 @@ MAKE-MATCHER, and SPANS is true if the matches are written."
   "Return a matcher that selects lines matching any of PATTERNS, which are
 regexps of DIALECT, or strings to be taken as they are if FIXED."
   (multiple-value-bind (matcher regexps)
-      ;; many strings need no regexp
-      (let* ((patterns (if fixed
-                           (%fixed-strings patterns word whole
-                                           (or only (and colors (not quiet))))
-                           patterns))
-             (set (and fixed (make-string-set patterns :case-fold case-fold
-                                                      :utf8 utf8))))
-        (multiple-value-bind (matcher regexps)
-            (%matcher-without-dfa (cond (set nil)
-                                        (fixed (%fixed-patterns patterns))
-                                        (t patterns))
-                                  dialect case-fold utf8 invert
-                                  line-numbers byte-offsets quiet max-count
-                                  before after text word whole only colors)
-          (setf (matcher-set matcher) set)
-          (values matcher regexps)))
-    ;; the empty string may have been left out of the ones looked for
-    (setf (matcher-shortcut matcher)
-          (if (and fixed (not (or word whole))
-                   (member "" patterns :test #'string=))
-              :every
-              (%shortcut regexps word whole)))
-    (when (and regexps (null (rest regexps)) (not (matcher-shortcut matcher))
-               (not word) (not whole) (not fixed)
-               (%counting-only-p matcher))
-      (setf (matcher-counter matcher)
-            (make-line-counter (first regexps) +newline+)))
-    (when (and only (matcher-exact matcher) (null (rest (matcher-exact matcher)))
-               (not (or word whole fixed invert)))
-      (setf (matcher-run matcher)
-            (%scanned-run (first (matcher-exact matcher)))))
-    (when (and regexps (null (rest regexps)) (not (matcher-shortcut matcher))
-               (not (matcher-counter matcher)))
-      (setf (matcher-set matcher) (make-regexp-string-set (first regexps))))
-    (multiple-value-bind (machine scan try)
-        (%dfa-use (and (not (matcher-shortcut matcher))
-                       (not (matcher-counter matcher))
-                       (not (matcher-set matcher))
-                       regexps)
-                  dfa)
-      (when machine
-        (setf (matcher-dfa matcher) machine
-              (matcher-scan matcher) (and scan t)
-              (matcher-trial matcher) (and try (%make-trial))
-              (matcher-suffix matcher) (%suffix-use (first regexps))
-              (matcher-ending matcher) (%ending-use (first regexps)))
-        ;; reading back is not on trial against the engine
-        (when (matcher-ending matcher)
-          (setf (matcher-scan matcher) t
-                (matcher-trial matcher) nil))))
+      (%first-matcher patterns dialect fixed case-fold utf8 invert
+                      line-numbers byte-offsets quiet max-count
+                      before after text word whole only colors)
+    (%choose-shortcut matcher regexps patterns fixed word whole)
+    (%choose-counter matcher regexps fixed word whole)
+    (%choose-run matcher fixed word whole only invert)
+    (%choose-regexp-set matcher regexps)
+    (%choose-dfa matcher regexps dfa)
     (setf (matcher-fixed matcher) (and fixed t))
     matcher))
 
