@@ -1037,48 +1037,54 @@ counter.  True if that is done."
              (incf (matcher-line matcher) lines))))))
     t))
 
+(declaim (inline %scan-line))
+(defun %scan-line (matcher out sap pos end only hit)
+  "Handle the line that begins at POS, as selected or as context.  ONLY and HIT
+tell where the next candidate is, as for %SCAN-RANGE.  Return where the next
+line begins."
+  (declare (type sb-sys:system-area-pointer sap)
+           (type fixnum pos end hit))
+  (let* ((newline (simd-find-u8-sap-forward sap pos end +newline+))
+         (stop (if (< newline 0) end newline))
+         (selected (and (not (matcher-done matcher))
+                        (%selectsp matcher sap pos stop end only hit))))
+    (declare (type fixnum newline stop))
+    (cond ((and (= stop pos) (%counting-only-p matcher))
+           (%count-empty matcher sap pos end selected))
+          (t (if selected
+                 (%select matcher out sap pos stop)
+                 (%trailing matcher out sap pos stop))
+             (incf (matcher-line matcher))
+             (1+ stop)))))
+
 (defun %scan-range (matcher out sap start end)
   "Do the work of %SCAN-LINES."
   (declare (type sb-sys:system-area-pointer sap)
            (type fixnum start end))
   (when (%count-range matcher sap start end)
     (return-from %scan-range))
-  (let* ((regexps (matcher-regexps matcher))
-         ;; With one regexp, lines without its string need no matching.
-         (only (and (not (eq (matcher-shortcut matcher) :every))
-                    (or (matcher-set matcher)
-                        (and (null (rest regexps)) (first regexps)))))
-         (pos start)
-         (hit -1))
-    (declare (type fixnum pos hit))
-    (loop while (< pos end)
-          do (when (and (matcher-done matcher)
-                        (zerop (matcher-pending matcher)))
-               (return))
-             (when (and only (< hit pos))
-               (setf hit (%next-candidate matcher only sap pos end))
-               (when (< hit 0)
-                 (setf only nil)))
-             (when (and only (not (matcher-invert matcher)) (> hit pos)
-                        (zerop (matcher-pending matcher)))
-               (setf pos (%skip-to matcher sap pos hit))
-               (when (= hit end)
-                 ;; the rest of the lines hold no match
-                 (%count-lines matcher sap pos end)
-                 (return)))
-             (let* ((newline (simd-find-u8-sap-forward sap pos end +newline+))
-                    (stop (if (< newline 0) end newline)))
-               (declare (type fixnum newline stop))
-               (let ((selected (and (not (matcher-done matcher))
-                                    (%selectsp matcher sap pos stop
-                                               end only hit))))
-                 (cond ((and (= stop pos) (%counting-only-p matcher))
-                        (setf pos (%count-empty matcher sap pos end
-                                                selected)))
-                       (t (if selected
-                              (%select matcher out sap pos stop)
-                              (%trailing matcher out sap pos stop))
-                          (incf (matcher-line matcher))
-                          (setf pos (1+ stop)))))))))
+  (loop with regexps = (matcher-regexps matcher)
+        ;; With one regexp, lines without its string need no matching.
+        with only = (and (not (eq (matcher-shortcut matcher) :every))
+                         (or (matcher-set matcher)
+                             (and (null (rest regexps)) (first regexps))))
+        with pos of-type fixnum = start
+        with hit of-type fixnum = -1
+        while (< pos end)
+        do (when (and (matcher-done matcher)
+                      (zerop (matcher-pending matcher)))
+             (return))
+           (when (and only (< hit pos))
+             (setf hit (%next-candidate matcher only sap pos end))
+             (when (< hit 0)
+               (setf only nil)))
+           (when (and only (not (matcher-invert matcher)) (> hit pos)
+                      (zerop (matcher-pending matcher)))
+             (setf pos (%skip-to matcher sap pos hit))
+             (when (= hit end)
+               ;; the rest of the lines hold no match
+               (%count-lines matcher sap pos end)
+               (return)))
+           (setf pos (%scan-line matcher out sap pos end only hit))))
 
 ;;; match.cl ends here
