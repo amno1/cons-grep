@@ -1,0 +1,41 @@
+grep vs ripgrep CLI, 3 sets x 3 runs: median of per-set best (MB/s)
+(MB/s = 10^6 bytes/s of input; LC_ALL=C.UTF-8; output written to file)
+gnu:     /usr/bin/grep (grep (GNU grep) 3.12-modified)
+rg-1t:   /usr/bin/rg -j 1 (ripgrep 16.0.0)
+rg:      /usr/bin/rg (ripgrep 16.0.0)
+cons-1t: /home/arthur/repos/cl/cons-grep/bin/grep (GREP_THREADS=1)
+cons:    /home/arthur/repos/cl/cons-grep/bin/grep
+data:    /home/arthur/.cache/consutils-bench/
+
+case                         gnu      rg-1t    rg       cons-1t  cons     cons/rg  1t/rg1t  cons/gnu spread%
+rand  defun          -c        2266.0  14649.0  16494.8   9885.7   9810.8    0.59x    0.67x    4.33x   36.1
+rand  zzzqqq         -c        2408.0  13496.9  13826.2   8546.5  10116.5    0.73x    0.63x    4.20x   29.0
+rand  alt-4          -c        1022.7  13405.5   9738.8   8020.3   9467.1    0.97x    0.60x    9.26x   23.6
+rand  -i DEFUN       -c        1564.9   9197.2  11424.9   9444.1  10748.0    0.94x    1.03x    6.87x   41.2
+rand  [a-z]{20}x     -c          35.7    800.9    801.6   1340.8   3732.0    4.66x    1.67x  104.57x   10.1
+rand  ^$             -c        2367.9   3572.8   4022.5   7333.7   9202.9    2.29x    2.05x    3.89x   37.3
+rand  x$             -c        1817.0   2803.8   2803.6   9849.5  10054.4    3.59x    3.51x    5.53x   24.5
+rand  [0-9]+         -c        2194.3   1315.5   1324.2   8082.8  10094.1    7.62x    6.14x    4.60x   34.0
+rand  [[:digit:]]{4} -c         518.6    274.6    278.8   8079.0  10041.9   36.02x   29.42x   19.36x   10.2
+rand  \b[a-z]+ing\b -c         1699.7  11585.2  10587.4   9660.7   9488.5    0.90x    0.83x    5.58x   21.5
+rand  $              -c         416.4   1903.8   1846.3  11332.3  10675.8    5.78x    5.95x   25.64x   14.9
+src   defun          -c        1766.3   5603.5   8018.7   6372.5   6998.7    0.87x    1.14x    3.96x   21.1
+src   alt-4          -c        1268.4   9457.0   8878.5   6094.9   7055.7    0.79x    0.64x    5.56x   65.9
+src   -i DEFUN       -c        1352.2   6488.9   5687.3   5842.0   6289.0    1.11x    0.90x    4.65x   29.0
+src   [0-9]+         -c        1991.1   3915.1   3958.4   6359.0   7055.0    1.78x    1.62x    3.54x   26.4
+rnd   a.{0,30}x      -c         997.0     73.2     74.8    736.6   1093.5   14.62x   10.06x    1.10x   40.6
+
+geomean (all 16)                                                             2.25x    1.91x    6.61x
+
+cons/rg = cons / rg; 1t/rg1t = cons-1t / rg-1t; cons/gnu = cons / gnu.
+spread% = largest difference between 3 set bests relative to median (noisiest column).
+
+----------------------------------------------------------------------------------------------------
+BENCHMARK LIMITS (read before citing any ratio):
+  * CPU: AMD Ryzen AI 9 365 w/ Radeon 880M (governor: powersave, pin: none)
+  * Rounds/pass: 1
+  * Measurement: full cold CLI subprocess wall time (includes SBCL image startup
+    vs ~0.4-1.5 ms for GNU grep / ripgrep, which compresses cons-grep ratios).
+  * Output: written to a temp file (GNU grep short-circuits on /dev/null).
+  * Cache: warm OS page cache; exact match count parity verified before timing.
+----------------------------------------------------------------------------------------------------

@@ -1,0 +1,24 @@
+grep REPL benchmark: in-process cons-grep (AVX512) vs ripgrep subprocess (ripgrep 16.0.0)
+(trivial-benchmark, 10 iters, 2 warmup; MB/s = 10^6 B/s; warm OS cache)
+NOTE: cons-grep runs in-process (zero startup); rg runs as a subprocess to temp file.
+      For apples-to-apples cold CLI comparison, use tests/bench/3x3-rg.lisp.
+
+case                         rg-1t     rg        cons-1t   cons      1t/rg1t   cons/rg  
+rand  defun          -c        14752.1   17001.6   19579.4   18351.0     1.33x     1.08x
+rand  zzzqqq         -c        11861.7   11568.6   19452.3   17765.0     1.64x     1.54x
+rand  alt-4          -c         7111.4    7052.6   11765.2   14828.2     1.65x     2.10x
+rand  -i DEFUN       -c         6574.8    6915.1   18820.4   17050.0     2.86x     2.47x
+rand  [a-z]{20}x     -c          776.3     783.6    1358.7    4649.0     1.75x     5.93x
+rand  ^$             -c         2911.8    2996.2   20352.8   18438.1     6.99x     6.15x
+rand  x$             -c         2531.6    2139.7   21005.1   19396.5     8.30x     9.07x
+rand  [0-9]+         -c         1215.7    1265.7   17201.1   16609.8    14.15x    13.12x
+rand  [[:digit:]]{4} -c          276.6     274.1   11814.3   18096.1    42.72x    66.02x
+rand  \b[a-z]+ing\b -c         11193.8   10131.7   16114.6   14925.3     1.44x     1.47x
+rand  $              -c         1637.1    1746.5   26459.2   19488.5    16.16x    11.16x
+src   defun          -c         6246.3    5604.9   11554.6   11565.7     1.85x     2.06x
+src   alt-4          -c         4882.1    4819.5   13572.5   14408.4     2.78x     2.99x
+src   -i DEFUN       -c         3782.7    3601.6   11139.5   12400.1     2.94x     3.44x
+src   [0-9]+         -c         3316.1    2801.6   17127.9   14294.0     5.17x     5.10x
+rnd   a.{0,30}x      -c           70.5      70.3    1067.4    1706.3    15.14x    24.28x
+
+geomean (16 cases)                                                       4.37x     4.89x

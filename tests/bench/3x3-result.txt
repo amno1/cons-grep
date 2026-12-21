@@ -1,0 +1,42 @@
+grep CLI, 3 sets x 3 runs: median of per-set best (MB/s)
+(MB/s = 10^6 bytes/s of input; LC_ALL=C.UTF-8; output written to file)
+gnu:    /usr/bin/grep (grep (GNU grep) 3.12-modified)
+1t:     /home/arthur/repos/cl/cons-grep/bin/grep (GREP_THREADS=1)
+scalar: /home/arthur/repos/cl/cons-grep/bin/grep (CONS_RE_SIMD=scalar)
+swar:   /home/arthur/repos/cl/cons-grep/bin/grep (CONS_RE_SIMD=swar)
+avx512: /home/arthur/repos/cl/cons-grep/bin/grep
+data:   /home/arthur/.cache/consutils-bench/
+lisp:   /home/arthur/repos/sbcl-512/run-sbcl.sh
+
+case                         gnu      1t       scalar   swar     avx512   a512/gnu swar/sc  a512/sw  spread%
+rand  defun          -c        2373.9   9764.2   3693.3   8439.9  11201.5    4.72x    2.29x    1.33x   20.7
+rand  zzzqqq         -c        2501.6  11370.4   3385.9   8570.3   9918.4    3.96x    2.53x    1.16x   25.9
+rand  alt-4          -c        1013.5   8033.2   3036.2   3859.9  10243.0   10.11x    1.27x    2.65x   23.9
+rand  -i DEFUN       -c        1592.6   9431.3   3592.4   8326.7  10112.6    6.35x    2.32x    1.21x   22.0
+rand  [a-z]{20}x     -c          35.5   1325.8   3522.8   3909.4   4632.6  130.31x    1.11x    1.18x   19.4
+rand  ^$             -c        2519.4   8347.9   4296.4   7903.1  11053.9    4.39x    1.84x    1.40x   33.7
+rand  x$             -c        1762.7   9496.3   4990.9   7614.9  10328.8    5.86x    1.53x    1.36x   38.2
+rand  [0-9]+         -c        2230.2   9654.5   3468.7   6709.2  10575.7    4.74x    1.93x    1.58x   20.6
+rand  [[:digit:]]{4} -c         517.2   6271.0   2386.6   5857.0  10572.5   20.44x    2.45x    1.81x   24.2
+rand  \b[a-z]+ing\b -c         1752.6   9382.4   3683.7   7254.6   9502.3    5.42x    1.97x    1.31x   43.1
+rand  $              -c         426.6  11586.5   5351.0   9458.6  11258.1   26.39x    1.77x    1.19x   16.4
+src   defun          -c        1809.9   5365.2   3426.2   6416.7   6869.9    3.80x    1.87x    1.07x   16.1
+src   alt-4          -c        1355.6   6981.6   3474.9   3888.0   6919.1    5.10x    1.12x    1.78x   16.1
+src   -i DEFUN       -c        1413.2   5553.8   2922.7   6058.9   6996.4    4.95x    2.07x    1.15x   27.7
+src   [0-9]+         -c        1958.4   7899.2   2732.0   5892.2   7331.1    3.74x    2.16x    1.24x   14.3
+rnd   a.{0,30}x      -c         951.4    778.7    799.4   1079.1   1139.6    1.20x    1.35x    1.06x   22.7
+
+geomean (all 16)                                                             6.86x    1.79x    1.36x
+
+a512/gnu = avx512 / gnu; swar/sc = swar / scalar; a512/sw = avx512 / swar.
+spread%  = largest difference between 3 set bests relative to median (noisiest column).
+
+----------------------------------------------------------------------------------------------------
+BENCHMARK LIMITS (read before citing any ratio):
+  * CPU: AMD Ryzen AI 9 365 w/ Radeon 880M (governor: powersave, pin: none)
+  * Rounds/pass: 1
+  * Measurement: full cold CLI subprocess wall time (includes SBCL image startup
+    vs ~0.4 ms for GNU grep, which compresses ratios on fast runs).
+  * Output: written to a temp file (GNU grep short-circuits on /dev/null).
+  * Cache: warm OS page cache; exact md5sum stdout parity verified before timing.
+----------------------------------------------------------------------------------------------------
