@@ -70,16 +70,9 @@
   "Read COUNT bytes at OFFSET of FD into BUFFER.  Return how many there were."
   (declare (type ub8-vector buffer)
            (type fixnum fd offset count))
-  (let ((done 0))
-    (declare (type fixnum done))
-    (sb-sys:with-pinned-objects (buffer)
-      (loop while (< done count)
-            do (let ((n (%pread fd (sb-sys:sap+ (sb-sys:vector-sap buffer) done)
-                                (- count done) (+ offset done))))
-                 (cond ((plusp n) (incf done n))
-                       ((zerop n) (return))
-                       ((/= (errno) sb-posix:eintr)
-                        (error "~a" (strerror (errno))))))))
+  (multiple-value-bind (done err) (full-pread-ub8 fd offset buffer count)
+    (when err
+      (error "~a" (strerror err)))
     done))
 
 (defun %line-end (fd position size scratch nul zdata)

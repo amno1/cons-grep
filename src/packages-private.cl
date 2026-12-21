@@ -73,7 +73,6 @@
    #:simd-find-u8-sap-backward)
   (:import-from #:conslib.common
    #:%read
-   #:%pread
    #:with-fd-status
    #:st-mode
    #:st-size
@@ -82,6 +81,7 @@
    #:errno
    #:strerror)
   (:import-from #:conslib.io
+   #:full-pread-ub8
    #:full-write)
   (:import-from #:conslib.pool
    #:run-parallel)
