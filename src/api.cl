@@ -118,6 +118,7 @@ not collected into one line."
        (= (matcher-max-count matcher) most-positive-fixnum)
        (not (eq (matcher-text matcher) :without-match))))
 
+(declaim (inline large-file-p))
 (defun large-file-p (matcher fd)
   "True if FD is a file that several threads should search."
   (and (%splittablep matcher) (%large-file-size fd) t))
