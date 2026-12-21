@@ -2,10 +2,10 @@
 
 ## About
 
-A GNU `grep` clone for SBCL, on the cons-re regexp library. The project is
-called `cons-grep`; the program it builds is still `grep`. Large files and
-directory trees are searched with several threads. `GREP_THREADS` sets how
-many; `GREP_DFA=0` or `scan` turns the lazy DFA off or always scans with it.
+A GNU `grep` clone for SBCL, built on top of the cons-re regexp library. The
+project is called `cons-grep` but the binary produced is still `grep`. Large
+files and directory trees are searched with several threads. `GREP_THREADS` sets
+how many; `GREP_DFA=0` or `scan` turns the lazy DFA off or always scans with it.
 
 For general information about the `grep` command see the [Wikipedia
 article](https://en.wikipedia.org/wiki/Grep). For usage see [the manual
