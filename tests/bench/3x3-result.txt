@@ -1,32 +1,32 @@
 grep CLI, 3 sets x 3 runs: median of per-set best (MB/s)
 (MB/s = 10^6 bytes/s of input; LC_ALL=C.UTF-8; output written to file)
 gnu:    /usr/bin/grep (grep (GNU grep) 3.12-modified)
-1t:     /home/arthur/repos/cl/cons-grep/bin/grep (GREP_THREADS=1)
-scalar: /home/arthur/repos/cl/cons-grep/bin/grep (CONS_RE_SIMD=scalar)
-swar:   /home/arthur/repos/cl/cons-grep/bin/grep (CONS_RE_SIMD=swar)
-avx512: /home/arthur/repos/cl/cons-grep/bin/grep
+1t:     /home/arthur/repos/cl/cons-grep/bin/lg (GREP_THREADS=1)
+scalar: /home/arthur/repos/cl/cons-grep/bin/lg (CONS_RE_SIMD=scalar)
+swar:   /home/arthur/repos/cl/cons-grep/bin/lg (CONS_RE_SIMD=swar)
+avx512: /home/arthur/repos/cl/cons-grep/bin/lg
 data:   /home/arthur/.cache/consutils-bench/
 lisp:   /home/arthur/repos/sbcl-512/run-sbcl.sh
 
 case                         gnu      1t       scalar   swar     avx512   a512/gnu swar/sc  a512/sw  spread%
-rand  defun          -c        2272.1   8653.0   3121.0   8416.9  10428.4    4.59x    2.70x    1.24x   25.7
-rand  zzzqqq         -c        2520.1   8952.3   3166.8   7496.8   9812.6    3.89x    2.37x    1.31x   21.1
-rand  alt-4          -c        1010.9   7429.9   3083.5   3934.6   8935.5    8.84x    1.28x    2.27x   19.8
-rand  -i DEFUN       -c        1560.2   9198.9   3142.2   8257.8   9512.6    6.10x    2.63x    1.15x   12.9
-rand  [a-z]{20}x     -c          35.7   7392.1   3685.0   6790.4   8644.5  242.35x    1.84x    1.27x   13.4
-rand  ^$             -c        2421.5   9963.7   4325.6   7765.5   9753.3    4.03x    1.80x    1.26x   24.8
-rand  x$             -c        1830.4   9894.1   4380.0   7503.8   9739.7    5.32x    1.71x    1.30x   29.2
-rand  [0-9]+         -c        2330.9   8742.5   3294.1   6465.9   9268.8    3.98x    1.96x    1.43x   21.9
-rand  [[:digit:]]{4} -c         515.2   7479.7   2212.7   5380.9   8860.7   17.20x    2.43x    1.65x   22.8
-rand  \b[a-z]+ing\b -c         1735.5   8746.9   3526.6   6643.7   8387.3    4.83x    1.88x    1.26x   21.9
-rand  $              -c         430.9  10559.7   5163.9   8810.8  10020.8   23.26x    1.71x    1.14x   21.0
-src   defun          -c        1852.2   6769.5   3178.3   5754.0   6411.7    3.46x    1.81x    1.11x   22.3
-src   alt-4          -c        1354.7   7177.4   3351.3   4023.3   6456.4    4.77x    1.20x    1.60x   15.3
-src   -i DEFUN       -c        1445.3   6916.9   2872.2   5768.7   7058.8    4.88x    2.01x    1.22x   17.5
-src   [0-9]+         -c        2066.2   8088.8   2659.2   5786.4   7150.1    3.46x    2.18x    1.24x   19.9
-rnd   a.{0,30}x      -c        1079.9    821.5    892.2   1144.7   1141.4    1.06x    1.28x    1.00x   24.7
+rand  defun          -c        1797.1   8078.4   2815.3   6938.7   8467.2    4.71x    2.46x    1.22x   23.4
+rand  zzzqqq         -c        2016.2   7603.3   3105.8   6703.2   8630.3    4.28x    2.16x    1.29x   21.7
+rand  alt-4          -c         836.1   6173.9   2379.6   4055.1   8902.1   10.65x    1.70x    2.20x   18.7
+rand  -i DEFUN       -c        1287.8   7604.4   2803.4   6930.9   9180.3    7.13x    2.47x    1.32x   16.3
+rand  [a-z]{20}x     -c          29.9   5068.8   2679.4   5974.4   8030.1  268.93x    2.23x    1.34x   43.1
+rand  ^$             -c        2051.9   6503.6   3679.7   7318.9   8941.6    4.36x    1.99x    1.22x   25.8
+rand  x$             -c        1487.1   7042.1   3212.3   6022.1   9291.8    6.25x    1.87x    1.54x   27.8
+rand  [0-9]+         -c        1873.3   6781.2   2343.6   5836.8   9395.0    5.02x    2.49x    1.61x   16.2
+rand  [[:digit:]]{4} -c         415.6   5814.1   1502.8   4735.9   8933.2   21.50x    3.15x    1.89x   16.8
+rand  \b[a-z]+ing\b -c         1441.2   6561.8   2388.2   6444.9   8303.6    5.76x    2.70x    1.29x   16.6
+rand  $              -c         350.0   8155.7   4130.9   8091.5   9510.9   27.18x    1.96x    1.18x   16.3
+src   defun          -c        1444.8   4682.4   2554.6   5287.1   5783.4    4.00x    2.07x    1.09x   25.6
+src   alt-4          -c        1101.8   5575.9   2931.8   3488.8   5959.0    5.41x    1.19x    1.71x   28.2
+src   -i DEFUN       -c        1156.7   4828.9   2571.0   4965.3   6075.2    5.25x    1.93x    1.22x   25.6
+src   [0-9]+         -c        1487.3   6214.7   2076.6   4883.1   7066.4    4.75x    2.35x    1.45x   23.7
+rnd   a.{0,30}x      -c         771.7    584.2    636.3    864.2    930.5    1.21x    1.36x    1.08x   18.3
 
-geomean (all 16)                                                             6.54x    1.87x    1.32x
+geomean (all 16)                                                             7.60x    2.07x    1.39x
 
 a512/gnu = avx512 / gnu; swar/sc = swar / scalar; a512/sw = avx512 / swar.
 spread%  = largest difference between 3 set bests relative to median (noisiest column).
