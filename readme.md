@@ -2,10 +2,14 @@
 
 ## About
 
-A GNU `grep` clone for SBCL, built on top of the cons-re regexp library. The
+A GNU `grep` clone for SBCL, built on top of the `cons-re` regexp library. The
 project is called `cons-grep` but the binary produced is still `grep`. Large
-files and directory trees are searched with several threads. `GREP_THREADS` sets
-how many; `GREP_DFA=0` or `scan` turns the lazy DFA off or always scans with it.
+files and directory trees are searched with several threads (`GREP_THREADS` sets
+how many). `GREP_DFA=0` or `scan` turns the lazy DFA off or always scans with
+it; for DFA-exploding bounded repeats such as `a.{0,30}x`, `cons-re` routes
+automatically to its 64-bit bit-parallel Glushkov NFA. `CONS_RE_NO_SIMD=1`
+selects the portable 64-bit SWAR tier, `CONS_RE_SIMD=avx512|avx2|swar|scalar`
+forces a specific tier, and `CONS_RE_NO_JIT=1` disables the native JIT.
 
 For general information about the `grep` command see the [Wikipedia
 article](https://en.wikipedia.org/wiki/Grep). For usage see [the manual
@@ -56,7 +60,7 @@ $ seq 10 | grep -B1 -A1 5
 
 ## Use from the REPL
 
-The system `grep` is the library: it has no command line. The package `grep`
+The system `cons-grep` is the library: it has no command line. The package `grep`
 exports `grep`, the command as a Lisp function, `grep-string`, and the
 conditions `invalid-regexp` and `usage-error`:
 
@@ -83,7 +87,7 @@ conditions `invalid-regexp` and `usage-error`:
 ;; => 0
 
 ;; Only count
-(grep:grep "o" "a.txt" :count t)
+(grep:grep "O" "a.txt" :count t)
 ;; prints: 1
 ;; => 0
 
@@ -107,9 +111,9 @@ It returns the exit status. `grep:grep-string` works on a string and returns the
 ## Differences from GNU
 
 - `-P` (Perl regexps) is not supported.
-- With `-z` a file is always treated as text, whatever it holds.
-- `.` matches a byte that is not valid UTF-8, also in a UTF-8 locale.
-- A malformed interval such as `a{x` is an error, not literal text.
+- In ERE mode (`-E`), a malformed interval such as `a{x` is an error
+  (`Invalid content of \{\}`), not literal text (in BRE mode, `a{x` is literal
+  and `a\{x` is an error, as in GNU).
 - With a NUL byte in the middle of a file, GNU may print a few more lines
   before saying that the file is binary.
 - `-U` is accepted and changes nothing: there are no carriage returns to
@@ -117,6 +121,9 @@ It returns the exit status. `grep:grep-string` works on a string and returns the
 - Without `--line-buffered`, output is written after each read of the input,
   not once a buffer is full as GNU grep does. With it, each selected line is
   its own write.
+
+(In a UTF-8 locale, `-z` still checks UTF-8 validity and treats invalid UTF-8
+as binary, and `.` does not match an invalid UTF-8 byte, matching GNU grep.)
 
 ## From Lisp
 
@@ -134,8 +141,10 @@ options `-E -i -v -w -x -F`.
 
 ## Requirements
 
-Linux on x86-64 and SBCL. The AVX-512 code is used only with the sbcl-512 fork
-of SBCL; with stock SBCL the program uses AVX2, or plain code without it.
+Linux on x86-64 and SBCL. All compiled SIMD and SWAR tiers are selected at run
+time via CPUID through `cons-re`: AVX-512 is used with the `sbcl-512` fork,
+stock SBCL on x86-64 uses AVX2, and builds without SIMD fall back to portable
+64-bit SWAR on little-endian hosts (or scalar code otherwise).
 
 You will need `conslib`, `cons-re` and `character-classes` next to
 it, in the same parent directory. The build finds them there.
@@ -149,8 +158,12 @@ that is there, and `sbcl` otherwise; `make LISP=/path/to/sbcl` picks another.
 
 ## Testing
 
-`tests/test-gnu.sh` compares output and exit status with GNU grep, and
-`tests/bench/bench.sh` times it against GNU grep and ripgrep.
+`tests/test-gnu.sh` compares output and exit status with GNU grep (both default
+and `GREP_DFA=scan`), and `tests/test-api.lisp` tests the Lisp API. Under
+`tests/bench/`, `3x3.lisp` benchmarks cold CLI SIMD tiers against GNU grep,
+`3x3-rg.lisp` and `3x3-hypergrep.lisp` compare against ripgrep and hypergrep,
+and `benchmark.cl` / `benchmark-rg.cl` run in-process REPL benchmarks via
+`trivial-benchmark` (saved results live in `tests/bench/*-result.txt`).
 
 ```
 make
