@@ -52,8 +52,8 @@
   :author "Arthur Miller <arthur.miller@live.com>"
   :licence "GPLv3.0"
   :version "0.1.0"
-  :depends-on ("sb-posix" "conslib-common" "conslib-io"
-               "conslib-pool" "cons-re")
+  :depends-on ("sb-posix" "conslib/common" "conslib/io"
+               "conslib/pool" "cons-re")
   :components ((:module "src"
                 :serial t
                 :components ((src "packages-private")
@@ -69,7 +69,7 @@
   :author "Arthur Miller <arthur.miller@live.com>"
   :licence "GPLv3.0"
   :version "0.1.0"
-  :depends-on (:cons-grep/api "conslib-common" "conslib-io" "cons-re")
+  :depends-on (:cons-grep/api "conslib/common" "conslib/io" "cons-re")
   :components ((:module "src"
                 :serial t
                 :components ((src "packages")
@@ -91,7 +91,7 @@
   :author "Arthur Miller <arthur.miller@live.com>"
   :licence "GPLv3.0"
   :version "0.1.0"
-  :depends-on (:cons-grep "conslib-common" "conslib-cli" "cons-re")
+  :depends-on (:cons-grep "conslib/common" "conslib/cli" "cons-re")
   :build-operation program-op
   :build-pathname "bin/grep"
   :entry-point "grep.cli::main"
