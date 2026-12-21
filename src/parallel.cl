@@ -167,6 +167,7 @@ and where the next block begins."
     (if (>= limit end)
         end
         (let ((last (simd-find-u8-sap-backward sap start limit +newline+)))
+          (declare (type fixnum last))
           (when (< last 0)
             ;; a line longer than a step
             (setf last (simd-find-u8-sap-forward sap limit end +newline+)))
