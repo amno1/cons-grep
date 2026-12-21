@@ -13,6 +13,26 @@ system or the [GNU manual](https://www.gnu.org/software/grep/manual/grep.html).
 Everything not listed below is meant to work as in GNU `grep`; anything else not
 explicitly mentioned that differs is a bug.
 
+## Differences from GNU
+
+- `-P` (Perl regexps) is not supported.
+- Malformed intervals such as `a{x` in ERE mode (`-E`) or `a\{x` in BRE mode
+  are errors (`Invalid content of \{\}`); GNU grep treats them as literal text
+  unless `POSIXLY_CORRECT` is set (unbraced `a{x` in BRE is literal in both).
+- In a UTF-8 locale (without `-a`), invalid UTF-8 bytes are treated as binary
+  file data—even with `-z`—whereas GNU grep only treats NUL bytes as binary.
+  (With `-a`, `.` still refuses to match an invalid UTF-8 byte, matching GNU.)
+- With a NUL byte in the middle of a file, GNU may print a few more lines
+  before saying that the file is binary.
+- `-U` is accepted as a no-op (matching GNU grep on Unix; CR stripping is
+  only done on DOS/Windows in GNU).
+- Without `--line-buffered`, output is written after each read of the input,
+  not once a buffer is full as GNU grep does. With it, each selected line is
+  its own write.
+
+(In a UTF-8 locale, `-z` still checks UTF-8 validity and treats invalid UTF-8
+as binary, and `.` does not match an invalid UTF-8 byte, matching GNU grep.)
+
 ## Examples
 
 ```console
@@ -101,23 +121,6 @@ As seen, it takes the pattern and the files, the long options of the command
 are passed in as keyword options, and the lines are written to `:stream`, which
 is by default `*standard-output*` unless you pass something else. 
 It returns the exit status. `grep:grep-string` works on a string and returns the lines.
-
-## Differences from GNU
-
-- `-P` (Perl regexps) is not supported.
-- In ERE mode (`-E`), a malformed interval such as `a{x` is an error
-  (`Invalid content of \{\}`), not literal text (in BRE mode, `a{x` is literal
-  and `a\{x` is an error, as in GNU).
-- With a NUL byte in the middle of a file, GNU may print a few more lines
-  before saying that the file is binary.
-- `-U` is accepted and changes nothing: there are no carriage returns to
-  keep.
-- Without `--line-buffered`, output is written after each read of the input,
-  not once a buffer is full as GNU grep does. With it, each selected line is
-  its own write.
-
-(In a UTF-8 locale, `-z` still checks UTF-8 validity and treats invalid UTF-8
-as binary, and `.` does not match an invalid UTF-8 byte, matching GNU grep.)
 
 ## From Lisp
 
