@@ -56,6 +56,7 @@
    #:simd-count-u8-sap
    #:simd-replace-u8-sap
    #:simd-find-u8-sap-forward
+   #:simd-find-bytes2-u8-sap-forward
    #:simd-count-empty-lines-sap
    #:make-line-counter
    #:build-charset-run

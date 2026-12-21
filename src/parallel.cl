@@ -87,22 +87,28 @@
 or past a NUL byte if NUL says that one ends a line too.  If ZDATA, lines end
 in NUL alone."
   (declare (type fixnum fd position size)
-           (type ub8-vector scratch))
-  (loop
-    (let ((n (%pread-into fd scratch position
-                          (min (length scratch)
-                               (the fixnum (- size position))))))
-      (when (zerop n)
-        (return size))
-      (let ((end (position-if (lambda (byte)
-                                (if zdata
-                                    (= byte 0)
-                                    (or (= byte +newline+)
-                                        (and nul (= byte 0)))))
-                              scratch :end n)))
-        (when end
-          (return (the fixnum (+ position end 1)))))
-      (incf position n))))
+           (type ub8-vector scratch)
+           ;; The SAP is boxed at the full call to the tiered SIMD dispatchers.
+           (sb-ext:muffle-conditions sb-ext:compiler-note))
+  (sb-sys:with-pinned-objects (scratch)
+    (let ((sap (sb-sys:vector-sap scratch)))
+      (loop
+        (let ((n (%pread-into fd scratch position
+                              (min (length scratch)
+                                   (the fixnum (- size position))))))
+          (declare (type fixnum n))
+          (when (zerop n)
+            (return size))
+          (let ((end (cond (zdata
+                            (simd-find-u8-sap-forward sap 0 n 0))
+                           (nul
+                            (simd-find-bytes2-u8-sap-forward sap 0 n +newline+ 0))
+                           (t
+                            (simd-find-u8-sap-forward sap 0 n +newline+)))))
+            (declare (type fixnum end))
+            (when (>= end 0)
+              (return (the fixnum (+ position end 1)))))
+          (incf position n))))))
 
 (defun %split (parts fd position size scratch nul zdata)
   "Give PARTS the blocks from POSITION on.  Return how many were given one,
@@ -115,8 +121,7 @@ and where the next block begins."
                  (end (if (>= (the fixnum (+ position +block-size+)) size)
                           size
                           (%line-end fd
-                                     (the fixnum
-                                          (+ position +block-size+ -1))
+                                     (the fixnum (+ position +block-size+ -1))
                                      size scratch nul zdata))))
              (setf (part-offset part) position
                    (part-length part) (- end position)
