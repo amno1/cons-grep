@@ -3,7 +3,7 @@
 ## About
 
 A GNU `grep` clone for SBCL, built on top of the `cons-re` regexp library. The
-project is called `cons-grep` but the binary produced is still `grep`. Large
+project is called `cons-grep` and the binary produced is `lg`. Large
 files and directory trees are searched with several threads (`GREP_THREADS` sets
 how many). `GREP_DFA=0` or `scan` turns the lazy DFA off or always scans with
 it; for DFA-exploding bounded repeats such as `a.{0,30}x`, `cons-re` routes
@@ -23,36 +23,36 @@ explicitly mentioned that differs is a bug.
 
 ```console
 # Lines that contain a string
-$ printf 'apple\nbanana\ncherry\n' | grep an
+$ printf 'apple\nbanana\ncherry\n' | lg an
 banana
 
 # Lines that do not
-$ printf 'apple\nbanana\ncherry\n' | grep -v an
+$ printf 'apple\nbanana\ncherry\n' | lg -v an
 apple
 cherry
 
 # Count them, with line numbers, ignoring case
-$ printf 'Apple\nbanana\napple pie\n' | grep -c -i apple; printf 'Apple\nbanana\napple pie\n' | grep -n -i apple
+$ printf 'Apple\nbanana\napple pie\n' | lg -c -i apple; printf 'Apple\nbanana\napple pie\n' | lg -n -i apple
 2
 1:Apple
 3:apple pie
 
 # Only the matching part
-$ echo 'x=12, y=345' | grep -o '[0-9]*'
+$ echo 'x=12, y=345' | lg -o '[0-9]*'
 12
 345
 
 # Extended regexps and whole words
-$ printf 'cat\ncatalog\ndog\n' | grep -E -w 'cat|dog'
+$ printf 'cat\ncatalog\ndog\n' | lg -E -w 'cat|dog'
 cat
 dog
 
 # Search a directory tree
-$ mkdir -p src; echo 'TODO: fix' > src/a.c; echo done > src/b.c; grep -r TODO src
+$ mkdir -p src; echo 'TODO: fix' > src/a.c; echo done > src/b.c; lg -r TODO src
 src/a.c:TODO: fix
 
 # Context around a match
-$ seq 10 | grep -B1 -A1 5
+$ seq 10 | lg -B1 -A1 5
 4
 5
 6
@@ -151,7 +151,7 @@ it, in the same parent directory. The build finds them there.
 
 ## Building
 
-`make` builds `bin/grep`, one file of about 70 MB that holds the SBCL runtime
+`make` builds `bin/lg`, one file of about 70 MB that holds the SBCL runtime
 and needs nothing else installed. It uses `~/repos/sbcl-512/run-sbcl.sh` when
 that is there, and `sbcl` otherwise; `make LISP=/path/to/sbcl` picks another.
 `make clean` removes what was built.

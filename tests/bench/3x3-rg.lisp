@@ -9,7 +9,7 @@
 ;;;;     (normalizing empty rg -c output on 0 matches to "0").
 ;;;;
 ;;;; Environment:
-;;;;   GREP_BIN   path to cons-grep bin/grep (default: ../../bin/grep)
+;;;;   GREP_BIN   path to cons-grep bin/lg (default: ../../bin/lg)
 ;;;;   GNU_GREP   path to GNU grep (default: /usr/bin/grep)
 ;;;;   RG_BIN     path to ripgrep rg (default: /usr/bin/rg)
 ;;;;   BENCH_DIR  data directory with rand.txt/src.txt/rnd
@@ -34,7 +34,7 @@
        (merge-pathnames "repos/sbcl-512/run-sbcl.sh" (user-homedir-pathname)))))
 (defparameter *grep-bin*
   (or (sb-ext:posix-getenv "GREP_BIN")
-      (namestring (truename (merge-pathnames "../../bin/grep" *here*)))))
+      (namestring (truename (merge-pathnames "../../bin/lg" *here*)))))
 (defparameter *gnu-grep* (or (sb-ext:posix-getenv "GNU_GREP") "/usr/bin/grep"))
 (defparameter *rg-bin* (or (sb-ext:posix-getenv "RG_BIN") "/usr/bin/rg"))
 (defparameter *data-dir*

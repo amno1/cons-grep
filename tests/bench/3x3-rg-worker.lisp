@@ -5,7 +5,7 @@
 ;;;;
 ;;;; Environment:
 ;;;;   IMPL       gnu | rg-1t | rg | cons-1t | cons
-;;;;   GREP_BIN   path to cons-grep bin/grep
+;;;;   GREP_BIN   path to cons-grep bin/lg
 ;;;;   GNU_GREP   path to GNU grep (default: /usr/bin/grep)
 ;;;;   RG_BIN     path to ripgrep rg (default: /usr/bin/rg)
 ;;;;   BENCH_DIR  data directory with rand.txt/src.txt/rnd
@@ -29,7 +29,7 @@
 (defvar *impl* (or (sb-ext:posix-getenv "IMPL") "cons"))
 (defvar *grep-bin*
   (or (sb-ext:posix-getenv "GREP_BIN")
-      (namestring (truename (merge-pathnames "../../bin/grep" *here*)))))
+      (namestring (truename (merge-pathnames "../../bin/lg" *here*)))))
 (defvar *gnu-grep* (or (sb-ext:posix-getenv "GNU_GREP") "/usr/bin/grep"))
 (defvar *rg-bin* (or (sb-ext:posix-getenv "RG_BIN") "/usr/bin/rg"))
 (defvar *rounds* (parse-integer (or (sb-ext:posix-getenv "ROUNDS") "1")))

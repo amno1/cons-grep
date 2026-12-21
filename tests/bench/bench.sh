@@ -1,6 +1,6 @@
 #!/bin/sh
-# Compare GNU grep, our grep and ripgrep: median and slowest wall time, ms.
-# Build ../bin/grep first.  The files searched are made on the first run.
+# Compare GNU grep, our lg and ripgrep: median and slowest wall time, ms.
+# Build ../bin/lg first.  The files searched are made on the first run.
 #
 #   sh grep/tests/bench/bench.sh            the whole benchmark
 #   sh grep/tests/bench/bench.sh --data     only make the files
@@ -12,7 +12,7 @@
 export LC_ALL=C.UTF-8
 here=$(cd "$(dirname "$0")" && pwd)
 G=/usr/bin/grep
-C=$here/../../bin/grep
+C=$here/../../bin/lg
 T=${BENCH_TREE:-$HOME/repos/sbcl/src}
 runs=${BENCH_RUNS:-15}
 data=${BENCH_DIR:-$HOME/.cache/consutils-bench}

@@ -24,7 +24,7 @@
 
 (declaim (optimize (speed 3) (safety 1)))
 
-(define-main ("grep" :error-code 2 :usage-exit-code 2
+(define-main ("lg" :error-code 2 :usage-exit-code 2
               :extra-handlers ((storage-condition ()
                                  (diag "memory exhausted")
                                  2)))

@@ -3,7 +3,7 @@ LISP ?= $(if $(wildcard $(HOME)/repos/sbcl-512/run-sbcl.sh),$(HOME)/repos/sbcl-5
 
 LISPFLAGS := --noinform --no-userinit --non-interactive
 
-PROGRAM := bin/grep
+PROGRAM := bin/lg
 
 .PHONY: all test clean
 

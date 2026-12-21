@@ -5,7 +5,7 @@
 ;;;;
 ;;;; Environment:
 ;;;;   IMPL       gnu | single | scalar | swar | avx512
-;;;;   GREP_BIN   path to cons-grep bin/grep
+;;;;   GREP_BIN   path to cons-grep bin/lg
 ;;;;   GNU_GREP   path to GNU grep (default: /usr/bin/grep)
 ;;;;   BENCH_DIR  data directory with rand.txt/src.txt/rnd
 ;;;;   ROUNDS     timed invocations per case per worker pass (default: 1)
@@ -28,7 +28,7 @@
 (defvar *impl* (or (sb-ext:posix-getenv "IMPL") "avx512"))
 (defvar *grep-bin*
   (or (sb-ext:posix-getenv "GREP_BIN")
-      (namestring (truename (merge-pathnames "../../bin/grep" *here*)))))
+      (namestring (truename (merge-pathnames "../../bin/lg" *here*)))))
 (defvar *gnu-grep* (or (sb-ext:posix-getenv "GNU_GREP") "/usr/bin/grep"))
 (defvar *rounds* (parse-integer (or (sb-ext:posix-getenv "ROUNDS") "1")))
 (defvar *verify*

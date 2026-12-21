@@ -2,14 +2,14 @@
 ;;;;
 ;;;; Compares GNU grep, single-thread cons-grep (GREP_THREADS=1), scalar
 ;;;; (CONS_RE_SIMD=scalar), SWAR (CONS_RE_SIMD=swar), and AVX-512 cons-grep
-;;;; (bin/grep) using cold CLI subprocess invocations:
+;;;; (bin/lg) using cold CLI subprocess invocations:
 ;;;;   - 3 sets of 3 runs; per set, keep the best (highest MB/s) of the 3 runs;
 ;;;;     report the median of the 3 set bests.
 ;;;;   - Rotates contender order by (mod (+ set run) N) per run.
 ;;;;   - Verifies exact md5sum stdout parity across all contenders.
 ;;;;
 ;;;; Environment:
-;;;;   GREP_BIN   path to cons-grep bin/grep (default: ../../bin/grep)
+;;;;   GREP_BIN   path to cons-grep bin/lg (default: ../../bin/lg)
 ;;;;   GNU_GREP   path to GNU grep (default: /usr/bin/grep)
 ;;;;   BENCH_DIR  data directory with rand.txt/src.txt/rnd
 ;;;;              (default: ~/.cache/consutils-bench/)
@@ -33,7 +33,7 @@
        (merge-pathnames "repos/sbcl-512/run-sbcl.sh" (user-homedir-pathname)))))
 (defparameter *grep-bin*
   (or (sb-ext:posix-getenv "GREP_BIN")
-      (namestring (truename (merge-pathnames "../../bin/grep" *here*)))))
+      (namestring (truename (merge-pathnames "../../bin/lg" *here*)))))
 (defparameter *gnu-grep* (or (sb-ext:posix-getenv "GNU_GREP") "/usr/bin/grep"))
 (defparameter *data-dir*
   (or (sb-ext:posix-getenv "BENCH_DIR")

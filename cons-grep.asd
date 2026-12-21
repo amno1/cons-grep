@@ -93,7 +93,7 @@
   :version "0.1.0"
   :depends-on (:cons-grep "conslib/common" "conslib/cli" "cons-re")
   :build-operation program-op
-  :build-pathname "bin/grep"
+  :build-pathname "bin/lg"
   :entry-point "grep.cli::main"
   :components ((:module "src"
                 :serial t
