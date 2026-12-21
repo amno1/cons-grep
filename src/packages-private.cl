@@ -40,12 +40,12 @@
    #:fork-line-dfa
    #:dfa-search
    #:make-ending-dfa
-                #:string-set
-                #:make-regexp-string-set
-                #:make-string-set
-                #:string-set-search
-                #:string-set-match
-                #:string-set-next
+   #:string-set
+   #:make-regexp-string-set
+   #:make-string-set
+   #:string-set-search
+   #:string-set-match
+   #:string-set-next
    #:line-end-search
    #:dfa-certain-p
    #:suffix-check
@@ -55,6 +55,7 @@
    #:regexp-repeats-p
    #:simd-count-u8-sap
    #:simd-replace-u8-sap
+   #:simd-swap-u8-sap
    #:simd-find-u8-sap-forward
    #:simd-find-bytes2-u8-sap-forward
    #:simd-count-empty-lines-sap

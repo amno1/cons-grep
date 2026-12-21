@@ -111,11 +111,11 @@
   "Swap the NUL bytes and the newlines of BUFFER[START..END)."
   (declare (type ub8-vector buffer)
            (type fixnum start end)
-           (optimize (speed 3) (safety 0)))
-  (loop for i of-type fixnum from start below end
-        for b = (aref buffer i)
-        do (cond ((= b 0) (setf (aref buffer i) 10))
-                 ((= b 10) (setf (aref buffer i) 0)))))
+           ;; The SAP is boxed at the full call to the tiered SIMD dispatcher.
+           (sb-ext:muffle-conditions sb-ext:compiler-note))
+  (when (< start end)
+    (sb-sys:with-pinned-objects (buffer)
+      (simd-swap-u8-sap (sb-sys:vector-sap buffer) start end 0 10))))
 
 (declaim (ftype function %output-bytes))
 
