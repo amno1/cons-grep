@@ -113,7 +113,7 @@
        (not (config-whole-line config))
        (member "" (config-patterns config) :test #'string=)))
 
-(defun %unopened-p (config)
+(defun %unopenedp (config)
   "True if the files of CONFIG need not be opened, as for GNU grep."
   (and (not (eq (config-list config) :without))
        (or (eql (config-max-count config) 0)
@@ -236,15 +236,15 @@ nothing, and cost memory and time in the kernel.")
     (%say (format nil "~a: ~a" name what))))
 
 ;; FILE and OPERAND below are strings of any kind.
-(declaim (inline %dash-p))
-(defun %dash-p (name)
+(declaim (inline %dashp))
+(defun %dashp (name)
   "True if NAME is -, which stands for standard input."
   (declare (sb-ext:muffle-conditions sb-ext:compiler-note))
   (string= name "-"))
 
 (defun %grep-open (config matcher out file fd)
   "Search FD, which is FILE.  Return the lines selected, or nil on error."
-  (let* ((stdin (%dash-p file))
+  (let* ((stdin (%dashp file))
          (name (if stdin
                    (or (config-label config) "(standard input)")
                    file)))
@@ -269,7 +269,7 @@ nothing, and cost memory and time in the kernel.")
 
 (defun %grep-file (config matcher out file)
   "Search FILE.  Return the number of lines selected, or nil on error."
-  (if (%dash-p file)
+  (if (%dashp file)
       (%grep-open config matcher out file 0)
       (let ((fd (%open file sb-posix:o-rdonly 0)))
         (if (< fd 0)
@@ -282,7 +282,7 @@ nothing, and cost memory and time in the kernel.")
   "True if the filters leave out OPERAND, named on the command line."
   (and (or (config-filters config) (config-dir-filters config))
        operand
-       (not (%dash-p operand))
+       (not (%dashp operand))
        (case (%kind operand t)
          (:directory (%skipped-dir-p config (%suffixes operand)))
          ((:file :other) (%skippedp config (%suffixes operand))))))
@@ -292,7 +292,7 @@ nothing, and cost memory and time in the kernel.")
   (and (or (config-skip-directories config)
            (eq (config-devices config) :skip))
        operand
-       (not (%dash-p operand))
+       (not (%dashp operand))
        (case (%kind operand t)
          (:directory (config-skip-directories config))
          (:other (eq (config-devices config) :skip)))))
@@ -307,7 +307,7 @@ OPERAND is NIL for the current directory, whose name is not written."
         ((%left-alone-p config operand))
         ((and (config-recurse config)
               (or (null operand)
-                  (and (not (%dash-p operand))
+                  (and (not (%dashp operand))
                        (eq (%kind operand t) :directory))))
          (let ((*walking* t))
            (unless (%walk config operand
@@ -413,7 +413,7 @@ OPERAND is NIL for the current directory, whose name is not written."
   "Search the files of CONFIG; return the exit status."
   ;; RETURN-FROM leaves through the closure that RECORD is.
   (declare (sb-ext:muffle-conditions sb-ext:compiler-note))
-  (when (%unopened-p config)
+  (when (%unopenedp config)
     (return-from %search 1))
   (setf (config-threads config) (%threads))
   (let* ((matcher (%matcher config))
