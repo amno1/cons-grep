@@ -3,13 +3,7 @@
 ## About
 
 A GNU `grep` clone for SBCL, built on top of the `cons-re` regexp library. The
-project is called `cons-grep` and the binary produced is `lg`. Large
-files and directory trees are searched with several threads (`GREP_THREADS` sets
-how many). `GREP_DFA=0` or `scan` turns the lazy DFA off or always scans with
-it; for DFA-exploding bounded repeats such as `a.{0,30}x`, `cons-re` routes
-automatically to its 64-bit bit-parallel Glushkov NFA. `CONS_RE_NO_SIMD=1`
-selects the portable 64-bit SWAR tier, `CONS_RE_SIMD=avx512|avx2|swar|scalar`
-forces a specific tier, and `CONS_RE_NO_JIT=1` disables the native JIT.
+project is called `cons-grep` but the binary produced is `lg`. 
 
 For general information about the `grep` command see the [Wikipedia
 article](https://en.wikipedia.org/wiki/Grep). For usage see [the manual
@@ -139,22 +133,40 @@ A bad option signals `conslib.common:usage-error`, and does not exit.
 `:invert-match`, `:word-regexp`, `:line-regexp` and `:fixed-strings`, as the
 options `-E -i -v -w -x -F`.
 
+## Control over features
+
+Several environment variables are used to turn off/on some of the features:
+
+`GREP_THREADS` - how many threads are used to search large files and
+                 directories
+
+`GREP_DFA=0` - turns the lazy DFA off or always scans with it; for DFA-exploding
+               bounded repeats such as `a.{0,30}x`, `cons-re` routes
+               automatically to its 64-bit bit-parallel Glushkov NFA.
+
+CONS_RE_NO_SIMD=1` - selects the portable 64-bit SWAR tier,
+                     `CONS_RE_SIMD=avx512|avx2|swar|scalar` forces a specific
+                     tier
+`CONS_RE_NO_JIT=1` - disable the native JIT.
+
 ## Requirements
 
 Linux on x86-64 and SBCL. All compiled SIMD and SWAR tiers are selected at run
-time via CPUID through `cons-re`: AVX-512 is used with the `sbcl-512` fork,
-stock SBCL on x86-64 uses AVX2, and builds without SIMD fall back to portable
-64-bit SWAR on little-endian hosts (or scalar code otherwise).
+time : AVX-512 is used with the `sbcl-512` fork, stock SBCL on x86-64 uses AVX2,
+and builds without SIMD fall back to portable 64-bit SWAR on little-endian hosts
+(or scalar code otherwise).
 
-You will need `conslib`, `cons-re` and `character-classes` next to
-it, in the same parent directory. The build finds them there.
+You will need `conslib`, `cons-re` and
+`[character-classes](https://github.com/amno1/character-classes)` to build
+`cons-grep`.
 
 ## Building
 
-`make` builds `bin/lg`, one file of about 70 MB that holds the SBCL runtime
-and needs nothing else installed. It uses `~/repos/sbcl-512/run-sbcl.sh` when
-that is there, and `sbcl` otherwise; `make LISP=/path/to/sbcl` picks another.
-`make clean` removes what was built.
+`make` builds `bin/lg`. The file is about 70 MB and is selv-contained executable
+with the SBCL runtime and needs nothing else installed. It can use
+`~/repos/sbcl-512/run-sbcl.sh` when present, and stock `sbcl` otherwise; `make
+LISP=/path/to/sbcl` picks another sbcl build.  `make clean` removes built
+artefacts.
 
 ## Testing
 
