@@ -10,9 +10,6 @@ article](https://en.wikipedia.org/wiki/Grep). For usage see [the manual
 page](https://man7.org/linux/man-pages/man1/grep.1.html) installed on your
 system or the [GNU manual](https://www.gnu.org/software/grep/manual/grep.html).
 
-Everything not listed below is meant to work as in GNU `grep`; anything else not
-explicitly mentioned that differs is a bug.
-
 ## Differences from GNU
 
 - `-P` (Perl regexps) is not supported.
@@ -32,6 +29,9 @@ explicitly mentioned that differs is a bug.
 
 (In a UTF-8 locale, `-z` still checks UTF-8 validity and treats invalid UTF-8
 as binary, and `.` does not match an invalid UTF-8 byte, matching GNU grep.)
+
+Everything else is meant to work as in GNU `grep` so anything else not
+explicitly mentioned that differs is a bug.
 
 ## Examples
 
@@ -74,9 +74,9 @@ $ seq 10 | lg -B1 -A1 5
 
 ## Use from the REPL
 
-The system `cons-grep` is the library: it has no command line. The package `grep`
-exports `grep`, the command as a Lisp function, `grep-string`, and the
-conditions `invalid-regexp` and `usage-error`:
+Load `cons-grep` system if you want to use it as a library from Lisp programs,
+or from the repl. The package `grep` exports `grep`, the command as a Lisp
+function, `grep-string`, and the conditions `invalid-regexp` and `usage-error`:
 
 ```lisp
 (asdf:load-system "cons-grep")
@@ -117,24 +117,27 @@ conditions `invalid-regexp` and `usage-error`:
 ;; prints: grep: nope.txt: No such file or directory
 ;; => 2
 ```
-As seen, it takes the pattern and the files, the long options of the command
-are passed in as keyword options, and the lines are written to `:stream`, which
-is by default `*standard-output*` unless you pass something else. 
-It returns the exit status. `grep:grep-string` works on a string and returns the lines.
 
 ## From Lisp
 
-`grep` takes all the long options of the command as keywords, without the
-dashes: `:ignore-case`, `:invert-match`, `:extended-regexp`, `:line-number`,
-`:count`, `:recursive`, `:include`, `:max-count`, `:after-context`, and so on.
-A flag takes true, and an option that has an argument takes it: a string or
-a number, or for `:include`, `:exclude`, `:exclude-dir`, `:regexp` and `:file`
-a list of them. The pattern may be `nil` when `:regexp` or `:file` gives it.
-A bad option signals `conslib.common:usage-error`, and does not exit.
+As seen, it takes the pattern and the files. The long options of the command are
+passed in as keyword options, without the dashes: `:ignore-case`,
+`:invert-match`, `:extended-regexp`, `:line-number`, `:count`, `:recursive`,
+`:include`, `:max-count`, `:after-context`, and so on.
 
-`grep:grep-string` takes `:extended-regexp`, `:ignore-case`,
-`:invert-match`, `:word-regexp`, `:line-regexp` and `:fixed-strings`, as the
-options `-E -i -v -w -x -F`.
+Pass true to flags (options that don't take arguments) to make them have
+effect. Naturally to an option that takes an argument you pass that argument: a
+string or a number, or for `:include`, `:exclude`, `:exclude-dir`, `:regexp` and
+`:file` pass them in a list. The pattern may be `nil` when `:regexp` or `:file`
+allows it.  An invalid option signals `conslib.common:usage-error`, rather than
+exiting the Lisp process.
+
+The output is written to `:stream`, (defaulting to `*standard-output*`) and the
+function returns what normally would be the exit status.
+
+`grep:grep-string` works on a string and returns the result as a string. It
+takes `:extended-regexp`, `:ignore-case`, `:invert-match`, `:word-regexp`,
+`:line-regexp` and `:fixed-strings`, as the options `-E -i -v -w -x -F`.
 
 ## Control over features
 
@@ -165,7 +168,7 @@ You will need `conslib`, `cons-re` and
 
 ## Building
 
-`make` builds `bin/lg`. The file is about 70 MB and is selv-contained executable
+`make` builds `bin/lg`. The file is about 70 MB and is self-contained executable
 with the SBCL runtime and needs nothing else installed. It can use
 `~/repos/sbcl-512/run-sbcl.sh` when present, and stock `sbcl` otherwise; `make
 LISP=/path/to/sbcl` picks another sbcl build.  `make clean` removes built
@@ -174,7 +177,7 @@ artefacts.
 ## Testing
 
 `tests/test-gnu.sh` compares output and exit status with GNU grep (both default
-and `GREP_DFA=scan`), and `tests/test-api.lisp` tests the Lisp API. Under
+and `GREP_DFA=scan`). `tests/test-api.lisp` tests the Lisp API. Under
 `tests/bench/`, `3x3.lisp` benchmarks cold CLI SIMD tiers against GNU grep,
 `3x3-rg.lisp` and `3x3-hypergrep.lisp` compare against ripgrep and hypergrep,
 and `benchmark.cl` / `benchmark-rg.cl` run in-process REPL benchmarks via
